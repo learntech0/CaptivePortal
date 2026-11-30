@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"os"
 	"strings"
@@ -80,13 +81,13 @@ func HandleRegister(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// fail loud if env missing
-	consumerKey    := getEnvOrFail("MPESA_CONSUMER_KEY")
+	consumerKey := getEnvOrFail("MPESA_CONSUMER_KEY")
 	consumerSecret := getEnvOrFail("MPESA_CONSUMER_SECRET")
-	authURL        := getEnvOrFail("MPESA_AUTH_URL")
-	stkPushURL     := getEnvOrFail("MPESA_STK_PUSH_URL")
-	callbackURL    := getEnvOrFail("MPESA_CALLBACK_URL")
-	shortcode      := getEnvOrFail("MPESA_BUSINESS_TILL_NUMBER")
-	passkey        := getEnvOrFail("MPESA_PASSKEY")
+	authURL := getEnvOrFail("MPESA_AUTH_URL")
+	stkPushURL := getEnvOrFail("MPESA_STK_PUSH_URL")
+	callbackURL := getEnvOrFail("MPESA_CALLBACK_URL")
+	shortcode := getEnvOrFail("MPESA_BUSINESS_TILL_NUMBER")
+	passkey := getEnvOrFail("MPESA_PASSKEY")
 
 	// Request budget: 18s total, well under Vercel limits
 	ctxReq, cancel := context.WithTimeout(r.Context(), 18*time.Second)
@@ -157,7 +158,19 @@ func HandleRegister(w http.ResponseWriter, r *http.Request) {
 	}
 	defer stkRes.Body.Close()
 
-	logf("register: stk pushed mac=%s amount=%v duration=%d", req.Mac, req.Amount, durationMinutes)
+	rawStkBody, readErr := io.ReadAll(stkRes.Body)
+	if readErr != nil {
+		logf("register: stk response read failed status=%d err=%v", stkRes.StatusCode, readErr)
+	} else {
+		logf(
+			"register: stk pushed mac=%s amount=%v duration=%d status=%d response=%s",
+			req.Mac,
+			req.Amount,
+			durationMinutes,
+			stkRes.StatusCode,
+			string(rawStkBody),
+		)
+	}
 
 	w.WriteHeader(http.StatusOK)
 	json.NewEncoder(w).Encode(map[string]string{"status": "success", "message": "STK push triggered successfully!"})

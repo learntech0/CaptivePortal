@@ -2,8 +2,9 @@ package backend
 
 import (
 	"encoding/json"
+	"io"
 	"net/http"
-	"strconv" // ADDED: needed to convert duration string to int
+	"strconv"
 	"strings"
 	"time"
 )
@@ -12,6 +13,7 @@ type MpesaCallback struct {
 	Body struct {
 		StkCallback struct {
 			ResultCode        int    `json:"ResultCode"`
+			ResultDesc        string `json:"ResultDesc"`
 			CheckoutRequestID string `json:"CheckoutRequestID"`
 			AccountReference  string `json:"AccountReference"`
 		} `json:"stkCallback"`
@@ -24,8 +26,15 @@ func HandleCallback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	rawBody, err := io.ReadAll(r.Body)
+	if err != nil {
+		w.WriteHeader(http.StatusBadRequest)
+		return
+	}
+
 	var cb MpesaCallback
-	if err := json.NewDecoder(r.Body).Decode(&cb); err != nil {
+	if err := json.Unmarshal(rawBody, &cb); err != nil {
+		logf("callback: json unmarshal failed err=%v raw=%s", err, string(rawBody))
 		w.WriteHeader(http.StatusBadRequest)
 		return
 	}
@@ -38,8 +47,6 @@ func HandleCallback(w http.ResponseWriter, r *http.Request) {
 		if len(parts) != 2 {
 			logf("callback: malformed AccountReference=%q checkout=%s", refData, cb.Body.StkCallback.CheckoutRequestID)
 		} else if mac := macFromHex(parts[0]); mac != "" {
-			
-			// FIXED: Convert the duration string to an integer
 			durationInt, err := strconv.Atoi(parts[1])
 			if err != nil {
 				logf("callback: bad duration=%q checkout=%s", parts[1], cb.Body.StkCallback.CheckoutRequestID)
@@ -52,12 +59,11 @@ func HandleCallback(w http.ResponseWriter, r *http.Request) {
 			key := "processed:" + cb.Body.StkCallback.CheckoutRequestID
 			wasSet, _ := rdb.SetNX(ctx, key, "1", 24*time.Hour).Result()
 			if wasSet {
-				// FIXED: GrantAccess now correctly receives the integer
 				err := GrantAccess(mac, durationInt)
 				if err != nil {
 					logf("callback: GrantAccess failed mac=%s err=%v", mac, err)
 				} else {
-					logf("callback: granted mac=%s duration=%d min", mac, durationInt)
+					logf("callback: granted mac=%s duration=%d min ResultDesc=%q", mac, durationInt, cb.Body.StkCallback.ResultDesc)
 				}
 			} else {
 				logf("callback: duplicate checkout=%s", cb.Body.StkCallback.CheckoutRequestID)
@@ -66,7 +72,13 @@ func HandleCallback(w http.ResponseWriter, r *http.Request) {
 			logf("callback: bad mac hex=%q checkout=%s", parts[0], cb.Body.StkCallback.CheckoutRequestID)
 		}
 	} else {
-		logf("callback: non-zero ResultCode=%d checkout=%s", cb.Body.StkCallback.ResultCode, cb.Body.StkCallback.CheckoutRequestID)
+		logf(
+			"callback: non-zero ResultCode=%d ResultDesc=%q checkout=%s raw=%s",
+			cb.Body.StkCallback.ResultCode,
+			cb.Body.StkCallback.ResultDesc,
+			cb.Body.StkCallback.CheckoutRequestID,
+			string(rawBody),
+		)
 	}
 
 	w.WriteHeader(http.StatusOK)
