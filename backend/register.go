@@ -86,7 +86,8 @@ func HandleRegister(w http.ResponseWriter, r *http.Request) {
 	authURL := getEnvOrFail("MPESA_AUTH_URL")
 	stkPushURL := getEnvOrFail("MPESA_STK_PUSH_URL")
 	callbackURL := getEnvOrFail("MPESA_CALLBACK_URL")
-	shortcode := getEnvOrFail("MPESA_BUSINESS_TILL_NUMBER")
+	storeCode := getEnvOrFail("MPESA_BUSINESS_STORE_NUMBER")
+	tillNumber := getEnvOrFail("MPESA_BUSINESS_TILL_NUMBER")
 	passkey := getEnvOrFail("MPESA_PASSKEY")
 
 	// Request budget: 18s total, well under Vercel limits
@@ -118,8 +119,9 @@ func HandleRegister(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// --- 2. STK push ---
+	// Password must be generated using the Store/Head Office ShortCode
 	timestamp := time.Now().Format("20060102150405")
-	password := base64.StdEncoding.EncodeToString([]byte(shortcode + passkey + timestamp))
+	password := base64.StdEncoding.EncodeToString([]byte(storeCode + passkey + timestamp))
 
 	formattedPhone := req.Phone
 	if strings.HasPrefix(formattedPhone, "0") {
@@ -131,13 +133,13 @@ func HandleRegister(w http.ResponseWriter, r *http.Request) {
 	accountRef := fmt.Sprintf("%s|%d", strings.ReplaceAll(req.Mac, ":", ""), durationMinutes)
 
 	stkPayload := map[string]interface{}{
-		"BusinessShortCode": shortcode,
+		"BusinessShortCode": storeCode,                  // Store Number
 		"Password":          password,
 		"Timestamp":         timestamp,
-		"TransactionType":   "CustomerBuyGoodsOnline",
+		"TransactionType":   "CustomerBuyGoodsOnline",   // Buy Goods Till type
 		"Amount":            req.Amount,
-		"PartyA":            formattedPhone,
-		"PartyB":            shortcode,
+		"PartyA":            formattedPhone,             // Customer phone (2547...)
+		"PartyB":            tillNumber,                 // Till Number
 		"PhoneNumber":       formattedPhone,
 		"CallBackURL":       callbackURL,
 		"AccountReference":  accountRef,
