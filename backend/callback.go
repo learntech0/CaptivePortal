@@ -20,6 +20,39 @@ type MpesaCallback struct {
 	} `json:"Body"`
 }
 
+func resolveSessionFromCallback(checkoutID, refData string) (mac string, durationMinutes int, ok bool) {
+	InitRedis()
+
+	if checkoutID != "" {
+		rawSession, err := rdb.Get(ctx, "stk:"+checkoutID).Result()
+		if err == nil && rawSession != "" {
+			var sess PendingStkSession
+			if err := json.Unmarshal([]byte(rawSession), &sess); err == nil && isValidMAC(sess.Mac) && sess.Duration > 0 {
+				return strings.ToUpper(sess.Mac), sess.Duration, true
+			}
+			logf("callback: corrupt redis session checkout=%s raw=%s", checkoutID, rawSession)
+		}
+	}
+
+	// Fallback to AccountReference ("<hexmac>|<duration>") if present
+	parts := strings.Split(refData, "|")
+	if len(parts) != 2 {
+		return "", 0, false
+	}
+
+	parsedMac := macFromHex(parts[0])
+	if parsedMac == "" {
+		return "", 0, false
+	}
+
+	parsedDuration, err := strconv.Atoi(parts[1])
+	if err != nil || parsedDuration <= 0 {
+		return "", 0, false
+	}
+
+	return parsedMac, parsedDuration, true
+}
+
 func HandleCallback(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		w.WriteHeader(http.StatusMethodNotAllowed)
@@ -39,44 +72,44 @@ func HandleCallback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Do the work FIRST, respond LAST (Vercel may freeze after WriteHeader)
-	if cb.Body.StkCallback.ResultCode == 0 {
-		refData := cb.Body.StkCallback.AccountReference
-		parts := strings.Split(refData, "|")
-		// Expected: "<hexmac>|<duration>"
-		if len(parts) != 2 {
-			logf("callback: malformed AccountReference=%q checkout=%s", refData, cb.Body.StkCallback.CheckoutRequestID)
-		} else if mac := macFromHex(parts[0]); mac != "" {
-			durationInt, err := strconv.Atoi(parts[1])
-			if err != nil {
-				logf("callback: bad duration=%q checkout=%s", parts[1], cb.Body.StkCallback.CheckoutRequestID)
-				w.WriteHeader(http.StatusOK)
-				w.Write([]byte(`{"Result":"Success"}`))
-				return
-			}
+	stk := cb.Body.StkCallback
 
+	// Do the work FIRST, respond LAST (Vercel may freeze after WriteHeader)
+	if stk.ResultCode == 0 {
+		mac, durationInt, ok := resolveSessionFromCallback(stk.CheckoutRequestID, stk.AccountReference)
+		if !ok {
+			logf(
+				"callback: missing session & bad AccountReference=%q checkout=%s raw=%s",
+				stk.AccountReference,
+				stk.CheckoutRequestID,
+				string(rawBody),
+			)
+		} else {
 			InitRedis()
-			key := "processed:" + cb.Body.StkCallback.CheckoutRequestID
+			key := "processed:" + stk.CheckoutRequestID
 			wasSet, _ := rdb.SetNX(ctx, key, "1", 24*time.Hour).Result()
 			if wasSet {
 				err := GrantAccess(mac, durationInt)
 				if err != nil {
 					logf("callback: GrantAccess failed mac=%s err=%v", mac, err)
 				} else {
-					logf("callback: granted mac=%s duration=%d min ResultDesc=%q", mac, durationInt, cb.Body.StkCallback.ResultDesc)
+					_ = rdb.Del(ctx, "stk:"+stk.CheckoutRequestID).Err()
+					logf("callback: granted mac=%s duration=%d min ResultDesc=%q", mac, durationInt, stk.ResultDesc)
 				}
 			} else {
-				logf("callback: duplicate checkout=%s", cb.Body.StkCallback.CheckoutRequestID)
+				logf("callback: duplicate checkout=%s", stk.CheckoutRequestID)
 			}
-		} else {
-			logf("callback: bad mac hex=%q checkout=%s", parts[0], cb.Body.StkCallback.CheckoutRequestID)
 		}
 	} else {
+		if stk.CheckoutRequestID != "" {
+			InitRedis()
+			_ = rdb.Del(ctx, "stk:"+stk.CheckoutRequestID).Err()
+		}
 		logf(
 			"callback: non-zero ResultCode=%d ResultDesc=%q checkout=%s raw=%s",
-			cb.Body.StkCallback.ResultCode,
-			cb.Body.StkCallback.ResultDesc,
-			cb.Body.StkCallback.CheckoutRequestID,
+			stk.ResultCode,
+			stk.ResultDesc,
+			stk.CheckoutRequestID,
 			string(rawBody),
 		)
 	}
