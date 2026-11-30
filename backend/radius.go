@@ -4,7 +4,6 @@ import (
 	"database/sql"
 	"fmt"
 	"os"
-	"strings"
 
 	_ "github.com/go-sql-driver/mysql"
 )
@@ -28,8 +27,8 @@ func InitRadiusDB() {
 func GrantAccess(mac string, durationMinutes int) error {
 	InitRadiusDB()
 
-	username := strings.ToLower(mac) // MikroTik Hotspot MAC authentication defaults to MAC as username
-	password := strings.ToLower(mac)
+	username := mac // MikroTik Hotspot MAC authentication defaults to MAC as username
+	password := mac
 	timeoutSeconds := durationMinutes * 60
 
 	tx, err := radiusDB.Begin()
