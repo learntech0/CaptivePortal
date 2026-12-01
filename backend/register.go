@@ -72,6 +72,14 @@ func HandleRegister(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if IsCapacityReached() {
+		w.WriteHeader(http.StatusServiceUnavailable)
+		json.NewEncoder(w).Encode(map[string]string{
+			"error": "We have reached the maximum number of active users for today. Please try again later when a slot frees up.",
+		})
+		return
+	}
+
 	formattedPhone := formatKenyanPhone(req.Phone)
 	normalizedMac := strings.ToUpper(req.Mac)
 
