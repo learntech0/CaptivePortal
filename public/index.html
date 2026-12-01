@@ -99,7 +99,7 @@
     <!-- Footer Info -->
     <div class="mt-8 text-center text-xs text-slate-500 space-y-1">
         <p id="dev-mac">MAC: Fetching...</p>
-        <p id="dev-ip">Device IP: Fetching...</p>
+        <p id="dev-ip">IP: Fetching...</p>
     </div>
 
     <!-- ================= MODALS ================= -->
@@ -161,7 +161,7 @@
         const routerIp = '192.168.88.1';
 
         document.getElementById('dev-mac').textContent = `MAC: ${clientMac}`;
-        document.getElementById('dev-ip').textContent = `Device IP: ${clientIp}`;
+        document.getElementById('dev-ip').textContent = `IP: ${clientIp}`;
 
         const BACKEND_REGISTER = '/api/register';
         const BACKEND_STATUS = '/api/status';

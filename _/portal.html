@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -7,10 +8,25 @@
     <link rel="stylesheet" href="css/style.min.css">
     <!-- Added a tiny bit of extra CSS for modals and hexagons -->
     <style>
-        .modal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.8); z-index: 50; align-items: center; justify-content: center; }
-        .modal.active { display: flex; }
+        .modal {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.8);
+            z-index: 50;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .modal.active {
+            display: flex;
+        }
     </style>
 </head>
+
 <body class="bg-slate-900 text-white font-sans min-h-screen flex flex-col items-center py-6 px-4">
 
     <!-- Header -->
@@ -26,10 +42,12 @@
 
     <!-- Quick Actions -->
     <div class="w-full max-w-md flex gap-2 mb-6">
-        <button onclick="document.getElementById('reconnect-modal').classList.add('active')" class="flex-1 bg-slate-800 border border-slate-700 text-xs font-bold py-2 rounded-lg hover:bg-slate-700 transition">
+        <button onclick="document.getElementById('reconnect-modal').classList.add('active')"
+            class="flex-1 bg-slate-800 border border-slate-700 text-xs font-bold py-2 rounded-lg hover:bg-slate-700 transition">
             🔄 Reconnect
         </button>
-        <button onclick="document.getElementById('tv-modal').classList.add('active')" class="flex-1 bg-slate-800 border border-slate-700 text-xs font-bold py-2 rounded-lg hover:bg-slate-700 transition">
+        <button onclick="document.getElementById('tv-modal').classList.add('active')"
+            class="flex-1 bg-slate-800 border border-slate-700 text-xs font-bold py-2 rounded-lg hover:bg-slate-700 transition">
             📺 Pay for TV
         </button>
     </div>
@@ -37,40 +55,52 @@
     <!-- Pricing Grid -->
     <div class="w-full max-w-md grid grid-cols-2 gap-4 mb-6">
         <!-- 8 Mins -->
-        <div class="bg-slate-800 border border-slate-750 rounded-xl p-4 flex flex-col items-center text-center shadow-md">
+        <div
+            class="bg-slate-800 border border-slate-750 rounded-xl p-4 flex flex-col items-center text-center shadow-md">
             <span class="text-emerald-400 text-xs font-bold uppercase mb-1">Quick Fix</span>
             <h3 class="text-2xl font-black font-mono">Ksh 2</h3>
             <p class="text-xs text-slate-400 mb-3">8 Mins</p>
-            <button onclick="pay(2, this)" class="w-full bg-emerald-500 hover:bg-emerald-600 text-slate-900 font-bold py-2 rounded-lg text-sm transition">Buy</button>
+            <button onclick="pay(2, this)"
+                class="w-full bg-emerald-500 hover:bg-emerald-600 text-slate-900 font-bold py-2 rounded-lg text-sm transition">Buy</button>
         </div>
         <!-- 1 Hour -->
-        <div class="bg-slate-800 border border-emerald-500/50 rounded-xl p-4 flex flex-col items-center text-center shadow-md relative overflow-hidden">
-            <div class="absolute top-0 right-0 bg-emerald-500 text-slate-900 text-[9px] font-extrabold px-2 py-0.5 rounded-bl uppercase">Popular</div>
+        <div
+            class="bg-slate-800 border border-emerald-500/50 rounded-xl p-4 flex flex-col items-center text-center shadow-md relative overflow-hidden">
+            <div
+                class="absolute top-0 right-0 bg-emerald-500 text-slate-900 text-[9px] font-extrabold px-2 py-0.5 rounded-bl uppercase">
+                Popular</div>
             <span class="text-emerald-400 text-xs font-bold uppercase mb-1 mt-2">Short</span>
             <h3 class="text-2xl font-black font-mono">Ksh 10</h3>
             <p class="text-xs text-slate-400 mb-3">1 Hour</p>
-            <button onclick="pay(10, this)" class="w-full bg-emerald-500 hover:bg-emerald-600 text-slate-900 font-bold py-2 rounded-lg text-sm transition">Buy</button>
+            <button onclick="pay(10, this)"
+                class="w-full bg-emerald-500 hover:bg-emerald-600 text-slate-900 font-bold py-2 rounded-lg text-sm transition">Buy</button>
+        </div>
+        <!-- 3 Hours -->
+        <div
+            class="bg-slate-800 border border-slate-750 rounded-xl p-4 flex flex-col items-center text-center shadow-md">
+            <span class="text-emerald-400 text-xs font-bold uppercase mb-1">Extended</span>
+            <h3 class="text-2xl font-black font-mono">Ksh 20</h3>
+            <p class="text-xs text-slate-400 mb-3">3 Hours</p>
+            <button onclick="pay(20, this)"
+                class="w-full bg-emerald-500 hover:bg-emerald-600 text-slate-900 font-bold py-2 rounded-lg text-sm transition">Buy</button>
         </div>
         <!-- 12 Hours -->
-        <div class="bg-slate-800 border border-slate-750 rounded-xl p-4 flex flex-col items-center text-center shadow-md">
+        <div
+            class="bg-slate-800 border border-slate-750 rounded-xl p-4 flex flex-col items-center text-center shadow-md">
             <span class="text-emerald-400 text-xs font-bold uppercase mb-1">Half Day</span>
             <h3 class="text-2xl font-black font-mono">Ksh 40</h3>
             <p class="text-xs text-slate-400 mb-3">12 Hours</p>
-            <button onclick="pay(40, this)" class="w-full bg-emerald-500 hover:bg-emerald-600 text-slate-900 font-bold py-2 rounded-lg text-sm transition">Buy</button>
-        </div>
-        <!-- 30 Hours -->
-        <div class="bg-slate-800 border border-slate-750 rounded-xl p-4 flex flex-col items-center text-center shadow-md">
-            <span class="text-emerald-400 text-xs font-bold uppercase mb-1">Extended</span>
-            <h3 class="text-2xl font-black font-mono">Ksh 20</h3>
-            <p class="text-xs text-slate-400 mb-3">30 Hours</p>
-            <button onclick="pay(20, this)" class="w-full bg-emerald-500 hover:bg-emerald-600 text-slate-900 font-bold py-2 rounded-lg text-sm transition">Buy</button>
+            <button onclick="pay(40, this)"
+                class="w-full bg-emerald-500 hover:bg-emerald-600 text-slate-900 font-bold py-2 rounded-lg text-sm transition">Buy</button>
         </div>
         <!-- 24 Hours -->
-        <div class="bg-slate-800 border border-slate-750 rounded-xl p-4 flex flex-col items-center text-center shadow-md col-span-2">
+        <div
+            class="bg-slate-800 border border-slate-750 rounded-xl p-4 flex flex-col items-center text-center shadow-md col-span-2">
             <span class="text-emerald-400 text-xs font-bold uppercase mb-1">Full Day</span>
             <h3 class="text-2xl font-black font-mono">Ksh 60</h3>
             <p class="text-xs text-slate-400 mb-3">24 Hours</p>
-            <button onclick="pay(60, this)" class="w-full bg-emerald-500 hover:bg-emerald-600 text-slate-900 font-bold py-2 rounded-lg text-sm transition max-w-xs">Buy</button>
+            <button onclick="pay(60, this)"
+                class="w-full bg-emerald-500 hover:bg-emerald-600 text-slate-900 font-bold py-2 rounded-lg text-sm transition max-w-xs">Buy</button>
         </div>
     </div>
 
@@ -86,7 +116,7 @@
     <!-- Footer Info -->
     <div class="mt-8 text-center text-xs text-slate-500 space-y-1">
         <p id="dev-mac">MAC: $(mac)</p>
-        <p id="dev-ip">Device IP: $(ip)</p>
+        <p id="dev-ip">IP: $(ip)</p>
     </div>
 
     <!-- ================= MODALS ================= -->
@@ -96,17 +126,20 @@
         <div class="bg-slate-800 p-6 rounded-xl w-full max-w-md border border-slate-700">
             <h2 class="text-xl font-bold mb-4">📺 Pay for TV / Device</h2>
             <p class="text-xs text-slate-400 mb-4">If your TV cannot show this page, enter its MAC address below.</p>
-            <input type="text" id="tv-mac" placeholder="AA:BB:CC:DD:EE:FF" class="w-full px-4 py-2 mb-3 rounded bg-slate-900 border border-slate-700 font-mono uppercase">
-            
+            <input type="text" id="tv-mac" placeholder="AA:BB:CC:DD:EE:FF"
+                class="w-full px-4 py-2 mb-3 rounded bg-slate-900 border border-slate-700 font-mono uppercase">
+
             <div class="flex justify-between items-center mb-3">
                 <span class="text-xs text-slate-400">Devices on this network</span>
                 <button onclick="fetchDevices()" class="text-xs text-emerald-400 hover:underline">Refresh</button>
             </div>
-            <div id="device-list" class="max-h-32 overflow-y-auto text-xs space-y-1 mb-4 border border-slate-700 p-2 rounded bg-slate-900">
+            <div id="device-list"
+                class="max-h-32 overflow-y-auto text-xs space-y-1 mb-4 border border-slate-700 p-2 rounded bg-slate-900">
                 <!-- Devices injected here -->
             </div>
 
-            <select id="tv-package" class="w-full px-4 py-2 mb-4 rounded bg-slate-900 border border-slate-700 text-white">
+            <select id="tv-package"
+                class="w-full px-4 py-2 mb-4 rounded bg-slate-900 border border-slate-700 text-white">
                 <option value="">-- Choose Package --</option>
                 <option value="2">Ksh 2 - 8 Mins</option>
                 <option value="10">Ksh 10 - 1 Hour</option>
@@ -115,11 +148,14 @@
                 <option value="60">Ksh 60 - 24 Hours</option>
             </select>
 
-            <input type="tel" id="tv-phone" placeholder="M-Pesa Number" class="w-full px-4 py-2 mb-4 rounded bg-slate-900 border border-slate-700 font-mono">
-            
+            <input type="tel" id="tv-phone" placeholder="M-Pesa Number"
+                class="w-full px-4 py-2 mb-4 rounded bg-slate-900 border border-slate-700 font-mono">
+
             <div class="flex gap-2">
-                <button onclick="document.getElementById('tv-modal').classList.remove('active')" class="flex-1 bg-slate-700 py-2 rounded font-bold text-sm">Cancel</button>
-                <button onclick="payForTV()" class="flex-1 bg-emerald-500 text-slate-900 py-2 rounded font-bold text-sm">Bind & Pay</button>
+                <button onclick="document.getElementById('tv-modal').classList.remove('active')"
+                    class="flex-1 bg-slate-700 py-2 rounded font-bold text-sm">Cancel</button>
+                <button onclick="payForTV()"
+                    class="flex-1 bg-emerald-500 text-slate-900 py-2 rounded font-bold text-sm">Bind & Pay</button>
             </div>
         </div>
     </div>
@@ -129,14 +165,18 @@
         <div class="bg-slate-800 p-6 rounded-xl w-full max-w-md border border-slate-700">
             <h2 class="text-xl font-bold mb-4">🔄 Already Have a Package?</h2>
             <p class="text-xs text-slate-400 mb-4">Enter your M-Pesa number to reconnect.</p>
-            <input type="tel" id="reconnect-phone" placeholder="0712345678" class="w-full px-4 py-2 mb-4 rounded bg-slate-900 border border-slate-700 font-mono">
-            
+            <input type="tel" id="reconnect-phone" placeholder="0712345678"
+                class="w-full px-4 py-2 mb-4 rounded bg-slate-900 border border-slate-700 font-mono">
+
             <div class="flex gap-2 mb-4">
-                <button onclick="document.getElementById('reconnect-modal').classList.remove('active')" class="flex-1 bg-slate-700 py-2 rounded font-bold text-sm">Cancel</button>
-                <button onclick="reconnectUser()" class="flex-1 bg-blue-500 text-white py-2 rounded font-bold text-sm">Connect</button>
+                <button onclick="document.getElementById('reconnect-modal').classList.remove('active')"
+                    class="flex-1 bg-slate-700 py-2 rounded font-bold text-sm">Cancel</button>
+                <button onclick="reconnectUser()"
+                    class="flex-1 bg-blue-500 text-white py-2 rounded font-bold text-sm">Connect</button>
             </div>
             <div class="text-center border-t border-slate-700 pt-4">
-                <button onclick="forceReconnect()" class="text-xs text-emerald-400 hover:underline">Force Router Reconnect</button>
+                <button onclick="forceReconnect()" class="text-xs text-emerald-400 hover:underline">Force Router
+                    Reconnect</button>
             </div>
         </div>
     </div>
@@ -147,4 +187,5 @@
     </script>
     <script src="script.min.js"></script>
 </body>
+
 </html>

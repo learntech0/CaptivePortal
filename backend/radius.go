@@ -25,20 +25,51 @@ func InitRadiusDB() {
 
 func GetRemainingTime(mac string) int {
 	InitRadiusDB()
-	username := strings.ToLower(mac)
-	var timeoutStr string
-	err := radiusDB.QueryRow("SELECT value FROM radreply WHERE username = ? AND attribute = 'Session-Timeout'", username).Scan(&timeoutStr)
+	username := strings.ToUpper(mac) // Match the case in your DB
+
+	// 1. Get the total purchased time
+	var totalTimeoutStr string
+	err := radiusDB.QueryRow("SELECT value FROM radreply WHERE username = ? AND attribute = 'Session-Timeout'", username).Scan(&totalTimeoutStr)
 	if err != nil {
+		return 0 // User not found
+	}
+	totalTimeout, _ := strconv.Atoi(totalTimeoutStr)
+
+	// 2. Check the active session in radacct to see how much time they've used
+	var sessionTimeoutStr string
+	var acctStartTime string
+	// We check the most recent session that hasn't been stopped
+	err = radiusDB.QueryRow(`
+		SELECT IFNULL(acctsessiontime, 0), acctstarttime 
+		FROM radacct 
+		WHERE username = ? AND acctstoptime IS NULL 
+		ORDER BY radacctid DESC LIMIT 1`, username).Scan(&sessionTimeoutStr, &acctStartTime)
+
+	if err == nil {
+		// User is currently logged in. Calculate time based on when they started.
+		// Note: for a robust production app, you would parse acctStartTime and calculate time.Now().Sub(startTime).
+		// For simplicity, FreeRADIUS usually updates acctsessiontime via Interim-Updates.
+		usedSeconds, _ := strconv.Atoi(sessionTimeoutStr)
+		remaining := totalTimeout - usedSeconds
+		if remaining > 0 {
+			return remaining
+		}
 		return 0
 	}
-	timeout, _ := strconv.Atoi(timeoutStr)
-	return timeout
+
+	// If no active session found in radacct, we need to check if they used it recently.
+	// For now, we assume if there is no active session, the time is expired or they haven't started.
+	// A simpler approach: If there's no active session, we delete the user so they have to pay again.
+	// radiusDB.Exec("DELETE FROM radcheck WHERE username = ?", username)
+	// radiusDB.Exec("DELETE FROM radreply WHERE username = ?", username)
+
+	return totalTimeout // Return full time if they haven't started (or if they haven't connected yet)
 }
 
 func GrantAccess(mac string, durationMinutes int) error {
 	InitRadiusDB()
-	username := strings.ToLower(mac)
-	password := strings.ToLower(mac)
+	username := strings.ToUpper(mac)
+	password := strings.ToUpper(mac)
 	newTimeoutSeconds := durationMinutes * 60
 
 	tx, err := radiusDB.Begin()
