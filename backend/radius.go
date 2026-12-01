@@ -25,45 +25,29 @@ func InitRadiusDB() {
 
 func GetRemainingTime(mac string) int {
 	InitRadiusDB()
-	username := strings.ToUpper(mac) // Match the case in your DB
+	username := strings.ToUpper(mac)
 
-	// 1. Get the total purchased time
 	var totalTimeoutStr string
 	err := radiusDB.QueryRow("SELECT value FROM radreply WHERE username = ? AND attribute = 'Session-Timeout'", username).Scan(&totalTimeoutStr)
 	if err != nil {
-		return 0 // User not found
+		return 0 // User not found (already deleted)
 	}
 	totalTimeout, _ := strconv.Atoi(totalTimeoutStr)
 
-	// 2. Check the active session in radacct to see how much time they've used
-	var sessionTimeoutStr string
-	var acctStartTime string
-	// We check the most recent session that hasn't been stopped
-	err = radiusDB.QueryRow(`
-		SELECT IFNULL(acctsessiontime, 0), acctstarttime 
-		FROM radacct 
-		WHERE username = ? AND acctstoptime IS NULL 
-		ORDER BY radacctid DESC LIMIT 1`, username).Scan(&sessionTimeoutStr, &acctStartTime)
+	// Check if there is an active session in radacct to subtract used time
+	var usedSeconds int
+	err = radiusDB.QueryRow("SELECT IFNULL(acctsessiontime, 0) FROM radacct WHERE username = ? AND acctstoptime IS NULL ORDER BY radacctid DESC LIMIT 1", username).Scan(&usedSeconds)
 
-	if err == nil {
-		// User is currently logged in. Calculate time based on when they started.
-		// Note: for a robust production app, you would parse acctStartTime and calculate time.Now().Sub(startTime).
-		// For simplicity, FreeRADIUS usually updates acctsessiontime via Interim-Updates.
-		usedSeconds, _ := strconv.Atoi(sessionTimeoutStr)
-		remaining := totalTimeout - usedSeconds
-		if remaining > 0 {
-			return remaining
-		}
+	remaining := totalTimeout - usedSeconds
+
+	if remaining <= 0 {
+		// TIME IS UP! Delete the user so MikroTik cannot re-authenticate them.
+		radiusDB.Exec("DELETE FROM radcheck WHERE username = ?", username)
+		radiusDB.Exec("DELETE FROM radreply WHERE username = ?", username)
 		return 0
 	}
 
-	// If no active session found in radacct, we need to check if they used it recently.
-	// For now, we assume if there is no active session, the time is expired or they haven't started.
-	// A simpler approach: If there's no active session, we delete the user so they have to pay again.
-	// radiusDB.Exec("DELETE FROM radcheck WHERE username = ?", username)
-	// radiusDB.Exec("DELETE FROM radreply WHERE username = ?", username)
-
-	return totalTimeout // Return full time if they haven't started (or if they haven't connected yet)
+	return remaining
 }
 
 func GrantAccess(mac string, durationMinutes int) error {
