@@ -5,4 +5,15 @@ type PayRequest struct {
 	Amount   float64 `json:"amount"`
 	Mac      string  `json:"mac"`
 	RouterIp string  `json:"router_ip"`
+	DeviceName string `json:"device_name,omitempty"`
+}
+
+type ReconnectRequest struct {
+	Phone string `json:"phone"`
+	Mac   string `json:"mac"`
+}
+
+type VoucherRequest struct {
+	Code string `json:"code"`
+	Mac  string `json:"mac"`
 }

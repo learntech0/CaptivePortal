@@ -66,27 +66,15 @@ func HandleRegister(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Server-side validation
-	if !isValidPhone(req.Phone) {
+	if !isValidPhone(req.Phone) || !isValidMAC(req.Mac) || !isValidRouterIP(req.RouterIp) {
 		w.WriteHeader(http.StatusBadRequest)
-		json.NewEncoder(w).Encode(map[string]string{"error": "Invalid phone number"})
-		return
-	}
-	if !isValidMAC(req.Mac) {
-		w.WriteHeader(http.StatusBadRequest)
-		json.NewEncoder(w).Encode(map[string]string{"error": "Invalid MAC address"})
-		return
-	}
-	if !isValidRouterIP(req.RouterIp) {
-		w.WriteHeader(http.StatusBadRequest)
-		json.NewEncoder(w).Encode(map[string]string{"error": "Invalid router IP"})
+		json.NewEncoder(w).Encode(map[string]string{"error": "Invalid data provided"})
 		return
 	}
 
 	formattedPhone := formatKenyanPhone(req.Phone)
 	normalizedMac := strings.ToUpper(req.Mac)
 
-	// 60s duplicate-payment guard
 	InitRedis()
 	dedupKey := fmt.Sprintf("register:%s:%v:%d", normalizedMac, req.Amount, time.Now().Unix()/60)
 	wasSet, _ := rdb.SetNX(ctx, dedupKey, "1", 60*time.Second).Result()
@@ -98,12 +86,16 @@ func HandleRegister(w http.ResponseWriter, r *http.Request) {
 
 	var durationMinutes int
 	switch req.Amount {
+	case 2:
+		durationMinutes = 8
 	case 10:
 		durationMinutes = 60
 	case 20:
-		durationMinutes = 180
-	case 50:
-		durationMinutes = 1440
+		durationMinutes = 180 // 3 Hours
+	case 40:
+		durationMinutes = 720 // 12 Hours
+	case 60:
+		durationMinutes = 1440 // 24 Hours
 	default:
 		rdb.Del(ctx, dedupKey)
 		w.WriteHeader(http.StatusBadRequest)
@@ -158,13 +150,13 @@ func HandleRegister(w http.ResponseWriter, r *http.Request) {
 	accountRef := fmt.Sprintf("%s|%d", strings.ReplaceAll(normalizedMac, ":", ""), durationMinutes)
 
 	stkPayload := map[string]interface{}{
-		"BusinessShortCode": storeCode,                // Store Number
+		"BusinessShortCode": storeCode, // Store Number
 		"Password":          password,
 		"Timestamp":         timestamp,
 		"TransactionType":   "CustomerBuyGoodsOnline", // Buy Goods Till type
 		"Amount":            req.Amount,
-		"PartyA":            formattedPhone,           // Customer phone (2547...)
-		"PartyB":            tillNumber,               // Till Number
+		"PartyA":            formattedPhone, // Customer phone (2547...)
+		"PartyB":            tillNumber,     // Till Number
 		"PhoneNumber":       formattedPhone,
 		"CallBackURL":       callbackURL,
 		"AccountReference":  accountRef,

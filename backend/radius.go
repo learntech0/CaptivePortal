@@ -3,9 +3,10 @@ package backend
 import (
 	"database/sql"
 	"fmt"
-	"os"
-
 	_ "github.com/go-sql-driver/mysql"
+	"os"
+	"strconv"
+	"strings"
 )
 
 var radiusDB *sql.DB
@@ -14,7 +15,7 @@ func InitRadiusDB() {
 	if radiusDB != nil {
 		return
 	}
-	dsn := os.Getenv("RADIUS_DB_DSN") // e.g. "user:pass@tcp(127.0.0.1:3306)/radius"
+	dsn := os.Getenv("RADIUS_DB_DSN")
 	db, err := sql.Open("mysql", dsn)
 	if err != nil {
 		panic("radius db: " + err.Error())
@@ -22,14 +23,23 @@ func InitRadiusDB() {
 	radiusDB = db
 }
 
-// GrantAccess writes a time-limited user to FreeRADIUS.
-// username = MAC address (lowercase), password = MAC, Session-Timeout = seconds.
+func GetRemainingTime(mac string) int {
+	InitRadiusDB()
+	username := strings.ToLower(mac)
+	var timeoutStr string
+	err := radiusDB.QueryRow("SELECT value FROM radreply WHERE username = ? AND attribute = 'Session-Timeout'", username).Scan(&timeoutStr)
+	if err != nil {
+		return 0
+	}
+	timeout, _ := strconv.Atoi(timeoutStr)
+	return timeout
+}
+
 func GrantAccess(mac string, durationMinutes int) error {
 	InitRadiusDB()
-
-	username := mac // MikroTik Hotspot MAC authentication defaults to MAC as username
-	password := mac
-	timeoutSeconds := durationMinutes * 60
+	username := strings.ToLower(mac)
+	password := strings.ToLower(mac)
+	newTimeoutSeconds := durationMinutes * 60
 
 	tx, err := radiusDB.Begin()
 	if err != nil {
@@ -37,24 +47,31 @@ func GrantAccess(mac string, durationMinutes int) error {
 	}
 	defer tx.Rollback()
 
-	// Clean up old entries for the same MAC (avoid duplicate accumulation)
-	for _, table := range []string{"radcheck", "radreply", "radusergroup"} {
+	var existingTimeoutStr string
+	err = tx.QueryRow("SELECT value FROM radreply WHERE username = ? AND attribute = 'Session-Timeout'", username).Scan(&existingTimeoutStr)
+
+	totalTimeout := newTimeoutSeconds
+	if err == nil && existingTimeoutStr != "" {
+		oldTimeout, _ := strconv.Atoi(existingTimeoutStr)
+		totalTimeout += oldTimeout // Stack the time!
+	}
+
+	for _, table := range []string{"radcheck", "radreply"} {
 		tx.Exec(fmt.Sprintf("DELETE FROM %s WHERE username = ?", table), username)
 	}
 
-	// radcheck: password (Cleartext-Password, for PAP/CHAP)
-	if _, err := tx.Exec(
-		"INSERT INTO radcheck (username, attribute, op, value) VALUES (?, 'Cleartext-Password', ':=', ?)",
-		username, password,
-	); err != nil {
+	if _, err := tx.Exec("INSERT INTO radcheck (username, attribute, op, value) VALUES (?, 'Cleartext-Password', ':=', ?)", username, password); err != nil {
 		return err
 	}
 
-	// radreply: session duration (MikroTik will disconnect when time is up)
-	if _, err := tx.Exec(
-		"INSERT INTO radreply (username, attribute, op, value) VALUES (?, 'Session-Timeout', ':=', ?)",
-		username, fmt.Sprintf("%d", timeoutSeconds),
-	); err != nil {
+	if _, err := tx.Exec("INSERT INTO radreply (username, attribute, op, value) VALUES (?, 'Session-Timeout', ':=', ?)", username, fmt.Sprintf("%d", totalTimeout)); err != nil {
+		return err
+	}
+
+	// CAPACITY PLANNING LOGIC (15 users per 100Mbps)
+	// You can read this from a config, but we hardcode 10Mbps per user for now.
+	// This tells MikroTik to rate limit the user to 10Mbps.
+	if _, err := tx.Exec("INSERT INTO radreply (username, attribute, op, value) VALUES (?, 'Mikrotik-Rate-Limit', ':=', ?)", username, "10M/10M"); err != nil {
 		return err
 	}
 
