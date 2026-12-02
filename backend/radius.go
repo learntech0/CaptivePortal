@@ -1,13 +1,13 @@
 package backend
 
 import (
-	"time"
 	"database/sql"
 	"fmt"
 	_ "github.com/go-sql-driver/mysql"
 	"os"
 	"strconv"
 	"strings"
+	"time"
 )
 
 var radiusDB *sql.DB
@@ -31,18 +31,24 @@ func GetRemainingTime(mac string) int {
 	var totalTimeoutStr string
 	err := radiusDB.QueryRow("SELECT value FROM radreply WHERE username = ? AND attribute = 'Session-Timeout'", username).Scan(&totalTimeoutStr)
 	if err != nil {
-		return 0 // User not found (already deleted)
+		return 0 // User not found
 	}
 	totalTimeout, _ := strconv.Atoi(totalTimeoutStr)
 
-	// Check if there is an active session in radacct to subtract used time
+	// Check if there is an active session
 	var usedSeconds int
-	err = radiusDB.QueryRow("SELECT IFNULL(acctsessiontime, 0) FROM radacct WHERE username = ? AND acctstoptime IS NULL ORDER BY radacctid DESC LIMIT 1", username).Scan(&usedSeconds)
+	var acctStartTime int64
+	err = radiusDB.QueryRow("SELECT IFNULL(acctsessiontime, 0), IFNULL(acctstarttime, 0) FROM radacct WHERE username = ? AND acctstoptime IS NULL ORDER BY radacctid DESC LIMIT 1", username).Scan(&usedSeconds, &acctStartTime)
 
+	// If there is no active session, return the full time (they haven't started yet)
+	if err != nil || acctStartTime == 0 {
+		return totalTimeout
+	}
+
+	// If there is an active session, we use the database's used seconds.
 	remaining := totalTimeout - usedSeconds
 
 	if remaining <= 0 {
-		// TIME IS UP! Delete the user so MikroTik cannot re-authenticate them.
 		radiusDB.Exec("DELETE FROM radcheck WHERE username = ?", username)
 		radiusDB.Exec("DELETE FROM radreply WHERE username = ?", username)
 		return 0
@@ -53,7 +59,7 @@ func GetRemainingTime(mac string) int {
 
 func GrantAccess(mac string, durationMinutes int) error {
 	InitRadiusDB()
-	username := strings.ToUpper(mac) 
+	username := strings.ToUpper(mac)
 	password := strings.ToUpper(mac)
 	newTimeoutSeconds := durationMinutes * 60
 
@@ -66,7 +72,7 @@ func GrantAccess(mac string, durationMinutes int) error {
 	// Check existing time for stacking
 	var existingTimeoutStr string
 	err = tx.QueryRow("SELECT value FROM radreply WHERE username = ? AND attribute = 'Session-Timeout'", username).Scan(&existingTimeoutStr)
-	
+
 	totalTimeout := newTimeoutSeconds
 	if err == nil && existingTimeoutStr != "" {
 		oldTimeout, _ := strconv.Atoi(existingTimeoutStr)
@@ -134,7 +140,7 @@ func IsCapacityReached() bool {
 	}
 
 	activeUsers := GetActiveUserCount()
-	
+
 	if activeUsers >= maxDevices {
 		logf("capacity: Reached limit. Active=%d, Max=%d, Weekend=%v", activeUsers, maxDevices, isWeekend)
 		return true
