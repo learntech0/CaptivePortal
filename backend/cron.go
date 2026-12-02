@@ -24,11 +24,16 @@ func HandleCron(w http.ResponseWriter, r *http.Request) {
 		DELETE rc, rr
 		FROM radcheck rc
 		JOIN radreply rr ON rc.username = rr.username
-		LEFT JOIN radacct ra ON rc.username = ra.username
+		JOIN (
+			SELECT username, MAX(radacctid) AS last_id
+			FROM radacct
+			GROUP BY username
+		) latest ON rc.username = latest.username
+		JOIN radacct ra ON ra.radacctid = latest.last_id
 		WHERE rr.attribute = 'Session-Timeout'
 		AND (
-			(ra.acctstoptime IS NOT NULL) 
-			OR (ra.acctstarttime IS NOT NULL AND (ra.acctstarttime + CAST(rr.value AS UNSIGNED)) < UNIX_TIMESTAMP())
+			ra.acctstoptime IS NOT NULL
+			OR (ra.acctstarttime + CAST(rr.value AS UNSIGNED)) < UNIX_TIMESTAMP()
 		);
 	`
 
