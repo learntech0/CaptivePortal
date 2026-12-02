@@ -122,7 +122,7 @@ func HandleRegister(w http.ResponseWriter, r *http.Request) {
 	passkey := getEnvOrFail("MPESA_PASSKEY")
 
 	// Request budget: 18s total, well under Vercel limits
-	ctxReq, cancel := context.WithTimeout(r.Context(), 18*time.Second)
+	ctxReq, cancel := context.WithTimeout(context.Background(), 18*time.Second)
 	defer cancel()
 
 	client := &http.Client{Timeout: 8 * time.Second}
