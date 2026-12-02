@@ -16,7 +16,7 @@ func HandleCron(w http.ResponseWriter, r *http.Request) {
 
 	InitRadiusDB()
 
-	// This query finds all users who have a Session-Timeout 
+	// This query finds all users who have a Session-Timeout
 	// and whose most recent session ended (acctstoptime IS NOT NULL)
 	// OR whose total time + start time has passed.
 	// It deletes them from both radcheck and radreply.
@@ -27,8 +27,8 @@ func HandleCron(w http.ResponseWriter, r *http.Request) {
 		LEFT JOIN radacct ra ON rc.username = ra.username
 		WHERE rr.attribute = 'Session-Timeout'
 		AND (
-			ra.acctstoptime IS NOT NULL 
-			OR (ra.acctstarttime + CAST(rr.value AS UNSIGNED)) < UNIX_TIMESTAMP()
+			(ra.acctstoptime IS NOT NULL) 
+			OR (ra.acctstarttime IS NOT NULL AND (ra.acctstarttime + CAST(rr.value AS UNSIGNED)) < UNIX_TIMESTAMP())
 		);
 	`
 
@@ -38,7 +38,7 @@ func HandleCron(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusInternalServerError)
 		return
 	}
-	
+
 	logf("cron: expired users cleaned up successfully")
 	w.WriteHeader(http.StatusOK)
 	w.Write([]byte(`{"status":"cleaned"}`))
