@@ -31,24 +31,18 @@ func GetRemainingTime(mac string) int {
 	var totalTimeoutStr string
 	err := radiusDB.QueryRow("SELECT value FROM radreply WHERE username = ? AND attribute = 'Session-Timeout'", username).Scan(&totalTimeoutStr)
 	if err != nil {
-		return 0 // User not found
+		return 0 // User not found (already deleted)
 	}
 	totalTimeout, _ := strconv.Atoi(totalTimeoutStr)
 
-	// Check if there is an active session
+	// Check if there is an active session in radacct to subtract used time
 	var usedSeconds int
-	var acctStartTime int64
-	err = radiusDB.QueryRow("SELECT IFNULL(acctsessiontime, 0), IFNULL(acctstarttime, 0) FROM radacct WHERE username = ? AND acctstoptime IS NULL ORDER BY radacctid DESC LIMIT 1", username).Scan(&usedSeconds, &acctStartTime)
+	err = radiusDB.QueryRow("SELECT IFNULL(acctsessiontime, 0) FROM radacct WHERE username = ? AND acctstoptime IS NULL ORDER BY radacctid DESC LIMIT 1", username).Scan(&usedSeconds)
 
-	// If there is no active session, return the full time (they haven't started yet)
-	if err != nil || acctStartTime == 0 {
-		return totalTimeout
-	}
-
-	// If there is an active session, we use the database's used seconds.
 	remaining := totalTimeout - usedSeconds
 
 	if remaining <= 0 {
+		// TIME IS UP! Delete the user so MikroTik cannot re-authenticate them.
 		radiusDB.Exec("DELETE FROM radcheck WHERE username = ?", username)
 		radiusDB.Exec("DELETE FROM radreply WHERE username = ?", username)
 		return 0
