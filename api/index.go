@@ -23,6 +23,8 @@ func Handler(w http.ResponseWriter, r *http.Request) {
 		backend.HandleVoucher(w, r)
 	case "devices":
 		backend.HandleDevices(w, r) // For the TV MAC picker
+	case "cron":
+    	backend.HandleCron(w, r)
 	default:
 		http.NotFound(w, r)
 	}
