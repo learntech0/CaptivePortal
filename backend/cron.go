@@ -27,8 +27,11 @@ func HandleCron(w http.ResponseWriter, r *http.Request) {
 		LEFT JOIN radacct ra ON rc.username = ra.username
 		WHERE rr.attribute = 'Session-Timeout'
 		AND (
-			(ra.acctstoptime IS NOT NULL) 
-			OR (ra.acctstarttime IS NOT NULL AND (ra.acctstarttime + CAST(rr.value AS UNSIGNED)) < UNIX_TIMESTAMP())
+			-- Only delete if the session actually ended and used up time
+			(ra.acctstoptime IS NOT NULL AND ra.acctsessiontime > 10) 
+			OR 
+			-- OR if the start time + total timeout has passed (for active sessions)
+			(ra.acctstarttime IS NOT NULL AND (ra.acctstarttime + CAST(rr.value AS UNSIGNED)) < UNIX_TIMESTAMP())
 		);
 	`
 

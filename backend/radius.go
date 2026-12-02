@@ -35,17 +35,16 @@ func GetRemainingTime(mac string) int {
 	}
 	totalTimeout, _ := strconv.Atoi(totalTimeoutStr)
 
-	// Check if there is an active session
 	var usedSeconds int
 	var acctStartTime int64
-	err = radiusDB.QueryRow("SELECT IFNULL(acctsessiontime, 0), IFNULL(acctstarttime, 0) FROM radacct WHERE username = ? AND acctstoptime IS NULL ORDER BY radacctid DESC LIMIT 1", username).Scan(&usedSeconds, &acctStartTime)
+	// Get the most recent session
+	err = radiusDB.QueryRow("SELECT IFNULL(acctsessiontime, 0), IFNULL(acctstarttime, 0) FROM radacct WHERE username = ? ORDER BY radacctid DESC LIMIT 1", username).Scan(&usedSeconds, &acctStartTime)
 
-	// If there is no active session, return the full time (they haven't started yet)
-	if err != nil || acctStartTime == 0 {
-		return totalTimeout
+	// If there's no session at all, or the session was a ghost (less than 5 secs), give them full time
+	if err != nil || usedSeconds < 5 {
+		return totalTimeout 
 	}
 
-	// If there is an active session, we use the database's used seconds.
 	remaining := totalTimeout - usedSeconds
 
 	if remaining <= 0 {
