@@ -168,7 +168,7 @@ func HandleRegister(w http.ResponseWriter, r *http.Request) {
 		"PhoneNumber":       formattedPhone,
 		"CallBackURL":       callbackURL,
 		"AccountReference":  accountRef,
-		"TransactionDesc":   "WiFi Premium High Speed Access Token",
+		"TransactionDesc":   "WiFi Access Token",
 	}
 
 	jsonBytes, _ := json.Marshal(stkPayload)
