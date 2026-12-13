@@ -2,7 +2,7 @@
     const BACKEND_REGISTER = 'https://captive-portal-ochre.vercel.app/api/register';
     const BACKEND_STATUS = 'https://captive-portal-ochre.vercel.app/api/status';
     const BACKEND_RECONNECT = 'https://captive-portal-ochre.vercel.app/api/reconnect';
-    
+
     document.getElementById('dev-mac').textContent = `MAC: ${clientMac}`;
 
     const statusBox = document.getElementById('status');
@@ -13,20 +13,20 @@
         statusBox.className = 'w-full max-w-md mt-4 rounded-lg px-4 py-3 text-sm ' + (type === 'error' ? 'bg-red-500/15 border border-red-500/40 text-red-300' : 'bg-emerald-500/15 border border-emerald-500/40 text-emerald-300');
         statusBox.classList.remove('hidden');
     }
-    
+
     function clearStatus() { statusBox.classList.add('hidden'); }
 
     // Tab Switching Logic
-    window.switchTab = function(tabId, btn) {
+    window.switchTab = function (tabId, btn) {
         document.querySelectorAll('[id^="tab-"]').forEach(el => el.classList.add('hidden'));
         document.getElementById('tab-' + tabId).classList.remove('hidden');
-        
+
         document.querySelectorAll('.tab-btn').forEach(el => el.classList.remove('active'));
         btn.classList.add('active');
     };
 
     // Initiate Payment (Check if phone exists)
-    window.promptPay = function(amount, desc, btn) {
+    window.promptPay = function (amount, desc, btn) {
         const phone = localStorage.getItem('userPhone');
         if (phone) {
             // If we remember their phone, pay directly
@@ -41,10 +41,10 @@
         }
     };
 
-    window.submitPhoneAndPay = function() {
+    window.submitPhoneAndPay = function () {
         const phone = document.getElementById('modal-phone').value.trim();
         if (!phone) { alert("Please enter a phone number."); return; }
-        
+
         localStorage.setItem('userPhone', phone); // Remember for next time
         document.getElementById('phone-modal').classList.remove('active');
         executePayment(phone, pendingPayment.amount, pendingPayment.desc, pendingPayment.btn);
@@ -75,7 +75,7 @@
                 body: JSON.stringify({ phone: normalized, amount, mac: clientMac, router_ip: routerIp, description: desc })
             });
             const data = await res.json();
-            
+
             if (!res.ok || data.error) {
                 showStatus(data.error || 'Request failed.', 'error');
                 unlockButtons(btn, originalLabel);
@@ -111,7 +111,7 @@
                         window.location.href = `http://hotspot.wifi/login?username=${clientMac}&password=${clientMac}`;
                     }, 1500);
                 }
-            } catch (e) {}
+            } catch (e) { }
             if (attempts >= 20) {
                 clearInterval(interval);
                 showStatus('Payment timed out. Please check your M-Pesa messages.', 'error');
@@ -120,11 +120,50 @@
         }, 3000);
     }
 
+    // Pay for TV
+    window.payForTV = async function () {
+        const mac = document.getElementById('tv-mac').value.trim().toUpperCase();
+        const packageValue = document.getElementById('tv-package').value;
+        const phone = normalizePhone(document.getElementById('tv-phone').value.trim());
+
+        if (!mac || !packageValue || !phone) {
+            alert("Please fill all fields correctly.");
+            return;
+        }
+
+        // Split the value "20|3 Hours" into Amount and Description
+        const [amountStr, description] = packageValue.split('|');
+        const amount = parseFloat(amountStr);
+
+        try {
+            const res = await fetch(BACKEND_REGISTER, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    phone: phone,
+                    amount: amount,
+                    mac: mac,
+                    router_ip: routerIp,
+                    description: description // Send the exact description to Go backend
+                })
+            });
+            const data = await res.json();
+            if (res.ok) {
+                alert("STK Push sent to your phone! Once paid, the TV will connect.");
+                document.getElementById('tv-modal').classList.remove('active');
+            } else {
+                alert(data.error || "Failed to initiate payment.");
+            }
+        } catch (e) {
+            alert("Connection error.");
+        }
+    };
+
     // Reconnect Logic
-    window.reconnectUser = async function() {
+    window.reconnectUser = async function () {
         const phone = normalizePhone(document.getElementById('reconnect-phone').value.trim());
         if (!phone) { alert("Enter a valid phone number."); return; }
-        
+
         try {
             const res = await fetch(BACKEND_RECONNECT, {
                 method: 'POST',
