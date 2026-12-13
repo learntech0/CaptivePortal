@@ -48,100 +48,77 @@ func GrantAccess(mac string, phone string, amount float64, description string) e
 	tx.Exec("INSERT INTO radcheck (username, attribute, op, value) VALUES (?, 'User-Phone', ':=', ?)", username, phone)
 
 	// 3. Determine Logic Based on Description
-	// We match the string sent from the frontend to the User Profiles in MikroTik
-	var groupName string
 	var speed string
+	var limitUptime string
+	var limitBytes string
+	var sessionTimeout string
 
 	switch description {
 	// --- DATA PLANS (100Mbps) ---
 	case "200MB 1 Hr":
-		groupName = "Data_200MB"
-		speed = "100M/100M"
+		speed = "100M/100M"; limitBytes = "200000000"; sessionTimeout = "3600" 
 	case "500MB 3 Hrs":
-		groupName = "Data_500MB"
-		speed = "100M/100M"
+		speed = "100M/100M"; limitBytes = "500000000"; sessionTimeout = "10800"
 	case "1Gb 8 Hrs":
-		groupName = "Data_1GB"
-		speed = "100M/100M"
+		speed = "100M/100M"; limitBytes = "1000000000"; sessionTimeout = "28800"
 	case "2Gb 1 Day":
-		groupName = "Data_2GB"
-		speed = "100M/100M"
+		speed = "100M/100M"; limitBytes = "2000000000"; sessionTimeout = "86400"
 	case "5Gb 3 Days":
-		groupName = "Data_5GB"
-		speed = "100M/100M"
+		speed = "100M/100M"; limitBytes = "5000000000"; sessionTimeout = "259200"
 
 	// --- DATA+ PLANS (No Expiry, 100Mbps) ---
 	case "200MB No Expiry":
-		groupName = "DataPlus_200MB"
-		speed = "100M/100M"
+		speed = "100M/100M"; limitBytes = "200000000" // No sessionTimeout
 	case "450MB No Expiry":
-		groupName = "DataPlus_450MB"
-		speed = "100M/100M"
+		speed = "100M/100M"; limitBytes = "450000000"
 	case "1Gb No Expiry":
-		groupName = "DataPlus_1GB"
-		speed = "100M/100M"
+		speed = "100M/100M"; limitBytes = "1000000000"
 	case "2Gb No Expiry":
-		groupName = "DataPlus_2GB"
-		speed = "100M/100M"
+		speed = "100M/100M"; limitBytes = "2000000000"
 	case "3Gb No Expiry":
-		groupName = "DataPlus_3GB"
-		speed = "100M/100M"
+		speed = "100M/100M"; limitBytes = "3000000000"
 
 	// --- UNLIMITED+ PLANS (Active Time only, 10Mbps) ---
 	case "8 Active Mins":
-		groupName = "Active_8m"
-		speed = "10M/10M"
+		speed = "10M/10M"; limitUptime = "00:08:00"
 	case "1 Active Hour":
-		groupName = "Active_1h"
-		speed = "10M/10M"
+		speed = "10M/10M"; limitUptime = "01:00:00"
 	case "3 Active Hours":
-		groupName = "Active_3h"
-		speed = "10M/10M"
+		speed = "10M/10M"; limitUptime = "03:00:00"
 	case "12 Active Hours":
-		groupName = "Active_12h"
-		speed = "10M/10M"
+		speed = "10M/10M"; limitUptime = "12:00:00"
 	case "24 Active Hours":
-		groupName = "Active_24h"
-		speed = "10M/10M"
+		speed = "10M/10M"; limitUptime = "1d"
 
 	// --- UNLIMITED PLANS (Standard Time, 10Mbps) ---
 	default:
-		// If it doesn't match a data/active plan, we apply a Session-Timeout
-		groupName = "" // No group needed, we use Session-Timeout
 		speed = "10M/10M"
-
-		var timeout int
-		if strings.Contains(description, "8 Mins") {
-			timeout = 8 * 60
-		}
-		if strings.Contains(description, "1 Hour") {
-			timeout = 60 * 60
-		}
-		if strings.Contains(description, "3 Hours") {
-			timeout = 180 * 60
-		}
-		if strings.Contains(description, "12 Hours") {
-			timeout = 720 * 60
-		}
-		if strings.Contains(description, "24 Hours") {
-			timeout = 1440 * 60
-		}
-
-		// Insert standard time limit
-		tx.Exec("INSERT INTO radreply (username, attribute, op, value) VALUES (?, 'Session-Timeout', ':=', ?)", username, fmt.Sprintf("%d", timeout))
+		if strings.Contains(description, "8 Mins") { sessionTimeout = "480" }
+		if strings.Contains(description, "1 Hour") { sessionTimeout = "3600" }
+		if strings.Contains(description, "3 Hours") { sessionTimeout = "10800" }
+		if strings.Contains(description, "12 Hours") { sessionTimeout = "43200" }
+		if strings.Contains(description, "24 Hours") { sessionTimeout = "86400" }
 	}
 
-	// 4. Apply MikroTik Group (Data/Active Limits)
-	if groupName != "" {
-		tx.Exec("INSERT INTO radreply (username, attribute, op, value) VALUES (?, 'Mikrotik-Group', ':=', ?)", username, groupName)
-		// DO NOT insert Rate-Limit here, let the MikroTik User Profile handle it
-	} else {
-		// Standard plans use the default group, so we apply Speed via RADIUS
-		tx.Exec("INSERT INTO radreply (username, attribute, op, value) VALUES (?, 'Mikrotik-Rate-Limit', ':=', ?)", username, "10M/10M")
+	// 4. Apply Speed
+	if speed != "" {
+		tx.Exec("INSERT INTO radreply (username, attribute, op, value) VALUES (?, 'Mikrotik-Rate-Limit', ':=', ?)", username, speed)
 	}
 
-	// 5. Apply Speed Limit
-	tx.Exec("INSERT INTO radreply (username, attribute, op, value) VALUES (?, 'Mikrotik-Rate-Limit', ':=', ?)", username, speed)
+	// 5. Apply Time Limits
+	if sessionTimeout != "" {
+		// Standard countdown (does not pause)
+		tx.Exec("INSERT INTO radreply (username, attribute, op, value) VALUES (?, 'Session-Timeout', ':=', ?)", username, sessionTimeout)
+	}
+	if limitUptime != "" {
+		// Active time (pauses when disconnected)
+		tx.Exec("INSERT INTO radreply (username, attribute, op, value) VALUES (?, 'Mikrotik-Total-Limit-Uptime', ':=', ?)", username, limitUptime)
+	}
+
+	// 6. Apply Data Limits
+	if limitBytes != "" {
+		tx.Exec("INSERT INTO radreply (username, attribute, op, value) VALUES (?, 'Mikrotik-Total-Limit-Bytes', ':=', ?)", username, limitBytes)
+	}
 
 	return tx.Commit()
 }
