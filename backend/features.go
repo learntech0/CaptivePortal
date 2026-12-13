@@ -3,6 +3,7 @@ package backend
 import (
 	"encoding/json"
 	"net/http"
+	"strings"
 )
 
 // HandleStatus is used by the frontend to poll if a user is logged in
@@ -29,16 +30,31 @@ func HandleReconnect(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusBadRequest)
 		return
 	}
-	
-	// In a real scenario, you would query MySQL to check if this phone number 
-	// purchased time recently. For simplicity, we check if the MAC has time left.
-	remaining := GetRemainingTime(req.Mac)
-	if remaining > 0 {
-		json.NewEncoder(w).Encode(map[string]interface{}{"status": "success", "message": "Reconnected!"})
-	} else {
+
+	username := strings.ToUpper(req.Mac)
+	InitRadiusDB()
+
+	// 1. Check if MAC exists
+	var totalTimeoutStr string
+	err := radiusDB.QueryRow("SELECT value FROM radreply WHERE username = ?", username).Scan(&totalTimeoutStr)
+	if err != nil {
 		w.WriteHeader(http.StatusUnauthorized)
-		json.NewEncoder(w).Encode(map[string]interface{}{"status": "error", "message": "No active package found. Please purchase one."})
+		json.NewEncoder(w).Encode(map[string]string{"message": "No active package found."})
+		return
 	}
+
+	// 2. Check Phone
+	var savedPhone string
+	radiusDB.QueryRow("SELECT value FROM radcheck WHERE username = ? AND attribute = 'User-Phone'", username).Scan(&savedPhone)
+
+	if savedPhone != "" && savedPhone != formatKenyanPhone(req.Phone) {
+		w.WriteHeader(http.StatusUnauthorized)
+		json.NewEncoder(w).Encode(map[string]string{"message": "Phone number does not match the one used to pay."})
+		return
+	}
+
+	// 3. Success
+	json.NewEncoder(w).Encode(map[string]interface{}{"status": "success"})
 }
 
 // HandleVoucher simulates voucher redemption (You would need a MySQL table for real vouchers)
@@ -49,10 +65,10 @@ func HandleVoucher(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusBadRequest)
 		return
 	}
-	
+
 	// Example logic: If code starts with "WIFI-", it's valid (for testing)
 	if len(req.Code) > 5 && req.Code[:5] == "WIFI-" {
-		GrantAccess(req.Mac, 60) // Give 1 hour
+		GrantAccess(req.Mac, "0000000000", 0, "1 Hour") // Give 1 hour
 		json.NewEncoder(w).Encode(map[string]interface{}{"status": "success"})
 	} else {
 		w.WriteHeader(http.StatusBadRequest)

@@ -4,8 +4,6 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
-	"strconv"
-	"strings"
 	"time"
 )
 
@@ -18,39 +16,6 @@ type MpesaCallback struct {
 			AccountReference  string `json:"AccountReference"`
 		} `json:"stkCallback"`
 	} `json:"Body"`
-}
-
-func resolveSessionFromCallback(checkoutID, refData string) (mac string, durationMinutes int, ok bool) {
-	InitRedis()
-
-	if checkoutID != "" {
-		rawSession, err := rdb.Get(ctx, "stk:"+checkoutID).Result()
-		if err == nil && rawSession != "" {
-			var sess PendingStkSession
-			if err := json.Unmarshal([]byte(rawSession), &sess); err == nil && isValidMAC(sess.Mac) && sess.Duration > 0 {
-				return strings.ToUpper(sess.Mac), sess.Duration, true
-			}
-			logf("callback: corrupt redis session checkout=%s raw=%s", checkoutID, rawSession)
-		}
-	}
-
-	// Fallback to AccountReference ("<hexmac>|<duration>") if present
-	parts := strings.Split(refData, "|")
-	if len(parts) != 2 {
-		return "", 0, false
-	}
-
-	parsedMac := macFromHex(parts[0])
-	if parsedMac == "" {
-		return "", 0, false
-	}
-
-	parsedDuration, err := strconv.Atoi(parts[1])
-	if err != nil || parsedDuration <= 0 {
-		return "", 0, false
-	}
-
-	return parsedMac, parsedDuration, true
 }
 
 func HandleCallback(w http.ResponseWriter, r *http.Request) {
@@ -74,60 +39,36 @@ func HandleCallback(w http.ResponseWriter, r *http.Request) {
 
 	stk := cb.Body.StkCallback
 
-	// Do the work FIRST, respond LAST (Vercel may freeze after WriteHeader)
 	if stk.ResultCode == 0 {
-		mac, durationInt, ok := resolveSessionFromCallback(stk.CheckoutRequestID, stk.AccountReference)
-		if !ok {
-			logf(
-				"callback: missing session & bad AccountReference=%q checkout=%s raw=%s",
-				stk.AccountReference,
-				stk.CheckoutRequestID,
-				string(rawBody),
-			)
+		InitRedis()
+		stkKey := "stk:" + stk.CheckoutRequestID
+		rawSession, err := rdb.Get(ctx, stkKey).Result()
+		
+		if err != nil || rawSession == "" {
+			logf("callback: missing session in redis for checkout=%s", stk.CheckoutRequestID)
 		} else {
-			InitRedis()
-			key := "processed:" + stk.CheckoutRequestID
-			wasSet, _ := rdb.SetNX(ctx, key, "1", 24*time.Hour).Result()
-			if wasSet {
-				err := GrantAccess(mac, durationInt)
-				if err != nil {
-					logf("callback: GrantAccess failed mac=%s err=%v", mac, err)
-				} else {
-					_ = rdb.Del(ctx, "stk:"+stk.CheckoutRequestID).Err()
-					logf("callback: granted mac=%s duration=%d min ResultDesc=%q", mac, durationInt, stk.ResultDesc)
+			var sess PendingStkSession
+			if err := json.Unmarshal([]byte(rawSession), &sess); err == nil {
+				// Prevent double processing
+				key := "processed:" + stk.CheckoutRequestID
+				wasSet, _ := rdb.SetNX(ctx, key, "1", 24*time.Hour).Result()
+				
+				if wasSet {
+					// CALL THE NEW GRANTACCESS
+					err := GrantAccess(sess.Mac, sess.Phone, sess.Amount, sess.Description)
+					if err != nil {
+						logf("callback: GrantAccess failed mac=%s err=%v", sess.Mac, err)
+					} else {
+						logf("callback: granted mac=%s desc=%s", sess.Mac, sess.Description)
+						_ = rdb.Del(ctx, stkKey).Err()
+					}
 				}
-			} else {
-				logf("callback: duplicate checkout=%s", stk.CheckoutRequestID)
 			}
 		}
 	} else {
-		if stk.CheckoutRequestID != "" {
-			InitRedis()
-			_ = rdb.Del(ctx, "stk:"+stk.CheckoutRequestID).Err()
-		}
-		logf(
-			"callback: non-zero ResultCode=%d ResultDesc=%q checkout=%s raw=%s",
-			stk.ResultCode,
-			stk.ResultDesc,
-			stk.CheckoutRequestID,
-			string(rawBody),
-		)
+		logf("callback: non-zero ResultCode=%d ResultDesc=%q", stk.ResultCode, stk.ResultDesc)
 	}
 
 	w.WriteHeader(http.StatusOK)
 	w.Write([]byte(`{"Result":"Success"}`))
-}
-
-// "AABBCCDDEEFF" -> "AA:BB:CC:DD:EE:FF"
-func macFromHex(s string) string {
-	if len(s) != 12 {
-		return ""
-	}
-	for _, c := range s {
-		if !((c >= '0' && c <= '9') || (c >= 'A' && c <= 'F') || (c >= 'a' && c <= 'f')) {
-			return ""
-		}
-	}
-	s = strings.ToUpper(s)
-	return s[0:2] + ":" + s[2:4] + ":" + s[4:6] + ":" + s[6:8] + ":" + s[8:10] + ":" + s[10:12]
 }

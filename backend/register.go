@@ -26,8 +26,10 @@ type StkPushResponse struct {
 }
 
 type PendingStkSession struct {
-	Mac      string `json:"mac"`
-	Duration int    `json:"duration"`
+	Mac         string  `json:"mac"`
+	Phone       string  `json:"phone"`
+	Amount      float64 `json:"amount"`
+	Description string  `json:"description"`
 }
 
 func getEnvOrFail(key string) string {
@@ -92,24 +94,15 @@ func HandleRegister(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var durationMinutes int
-	switch req.Amount {
-	case 2:
-		durationMinutes = 8
-	case 10:
-		durationMinutes = 60
-	case 20:
-		durationMinutes = 180 // 3 Hours
-	case 40:
-		durationMinutes = 720 // 12 Hours
-	case 60:
-		durationMinutes = 1440 // 24 Hours
-	default:
+	if req.Description == "" {
 		rdb.Del(ctx, dedupKey)
 		w.WriteHeader(http.StatusBadRequest)
-		json.NewEncoder(w).Encode(map[string]string{"error": "Unsupported subscription package tier selected."})
+		json.NewEncoder(w).Encode(map[string]string{"error": "Package description is required."})
 		return
 	}
+	
+	// accountRef can just be the MAC and a short string
+	accountRef := fmt.Sprintf("%s|%s", strings.ReplaceAll(normalizedMac, ":", ""), req.Description)
 
 	// Fail loud if env missing
 	consumerKey := getEnvOrFail("MPESA_CONSUMER_KEY")
@@ -154,9 +147,6 @@ func HandleRegister(w http.ResponseWriter, r *http.Request) {
 	timestamp := time.Now().Format("20060102150405")
 	password := base64.StdEncoding.EncodeToString([]byte(storeCode + passkey + timestamp))
 
-	// Short opaque ref kept for compatibility/logging (Buy Goods callbacks may return it empty)
-	accountRef := fmt.Sprintf("%s|%d", strings.ReplaceAll(normalizedMac, ":", ""), durationMinutes)
-
 	stkPayload := map[string]interface{}{
 		"BusinessShortCode": storeCode, // Store Number
 		"Password":          password,
@@ -194,10 +184,10 @@ func HandleRegister(w http.ResponseWriter, r *http.Request) {
 	}
 
 	logf(
-		"register: stk pushed mac=%s amount=%v duration=%d status=%d response=%s",
+		"register: stk pushed mac=%s amount=%v description=%s status=%d response=%s",
 		normalizedMac,
 		req.Amount,
-		durationMinutes,
+		req.Description,
 		stkRes.StatusCode,
 		string(rawStkBody),
 	)
@@ -221,8 +211,10 @@ func HandleRegister(w http.ResponseWriter, r *http.Request) {
 
 	// Store pending session by CheckoutRequestID since Buy Goods callbacks often omit AccountReference
 	session := PendingStkSession{
-		Mac:      normalizedMac,
-		Duration: durationMinutes,
+		Mac:         normalizedMac,
+		Phone:       formattedPhone, // From formatKenyanPhone(req.Phone)
+		Amount:      req.Amount,
+		Description: req.Description, // From the frontend
 	}
 	sessionBytes, _ := json.Marshal(session)
 	stkKey := "stk:" + stkResp.CheckoutRequestID
