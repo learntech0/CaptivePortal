@@ -4,9 +4,9 @@ import (
 	"database/sql"
 	"fmt"
 	"os"
-	"time"
 	"strconv"
 	"strings"
+	"time"
 
 	_ "github.com/go-sql-driver/mysql"
 )
@@ -36,18 +36,18 @@ func GrantAccess(mac string, phone string, amount float64, description string) e
 	}
 	defer tx.Rollback()
 
-	// Clean up old entries
+	// 1. Clean up old entries
 	for _, table := range []string{"radcheck", "radreply"} {
 		tx.Exec(fmt.Sprintf("DELETE FROM %s WHERE username = ?", table), username)
 	}
 
-	// 1. Authentication (MAC as password)
+	// 2. Authentication (MAC as password)
 	tx.Exec("INSERT INTO radcheck (username, attribute, op, value) VALUES (?, 'Cleartext-Password', ':=', ?)", username, password)
 
-	// 2. Save Phone Number (for Reconnect feature)
+	// 3. Save Phone Number (for Reconnect feature)
 	tx.Exec("INSERT INTO radcheck (username, attribute, op, value) VALUES (?, 'User-Phone', ':=', ?)", username, phone)
 
-	// 3. Determine Logic Based on Description
+	// 4. Determine Logic Based on Description
 	var speed string
 	var limitUptime string
 	var limitBytes string
@@ -56,68 +56,96 @@ func GrantAccess(mac string, phone string, amount float64, description string) e
 	switch description {
 	// --- DATA PLANS (100Mbps) ---
 	case "200MB 1 Hr":
-		speed = "100M/100M"; limitBytes = "200000000"; sessionTimeout = "3600" 
+		speed = "100M/100M"
+		limitBytes = "200000000"
+		sessionTimeout = "3600"
 	case "500MB 3 Hrs":
-		speed = "100M/100M"; limitBytes = "500000000"; sessionTimeout = "10800"
+		speed = "100M/100M"
+		limitBytes = "500000000"
+		sessionTimeout = "10800"
 	case "1Gb 8 Hrs":
-		speed = "100M/100M"; limitBytes = "1000000000"; sessionTimeout = "28800"
+		speed = "100M/100M"
+		limitBytes = "1000000000"
+		sessionTimeout = "28800"
 	case "2Gb 1 Day":
-		speed = "100M/100M"; limitBytes = "2000000000"; sessionTimeout = "86400"
+		speed = "100M/100M"
+		limitBytes = "2000000000"
+		sessionTimeout = "86400"
 	case "5Gb 3 Days":
-		speed = "100M/100M"; limitBytes = "5000000000"; sessionTimeout = "259200"
+		speed = "100M/100M"
+		limitBytes = "5000000000"
+		sessionTimeout = "259200"
 
 	// --- DATA+ PLANS (No Expiry, 100Mbps) ---
 	case "200MB No Expiry":
-		speed = "100M/100M"; limitBytes = "200000000" // No sessionTimeout
+		speed = "100M/100M"
+		limitBytes = "200000000"
 	case "450MB No Expiry":
-		speed = "100M/100M"; limitBytes = "450000000"
+		speed = "100M/100M"
+		limitBytes = "450000000"
 	case "1Gb No Expiry":
-		speed = "100M/100M"; limitBytes = "1000000000"
+		speed = "100M/100M"
+		limitBytes = "1000000000"
 	case "2Gb No Expiry":
-		speed = "100M/100M"; limitBytes = "2000000000"
+		speed = "100M/100M"
+		limitBytes = "2000000000"
 	case "3Gb No Expiry":
-		speed = "100M/100M"; limitBytes = "3000000000"
+		speed = "100M/100M"
+		limitBytes = "3000000000"
 
 	// --- UNLIMITED+ PLANS (Active Time only, 10Mbps) ---
 	case "8 Active Mins":
-		speed = "10M/10M"; limitUptime = "00:08:00"
+		speed = "10M/10M"
+		limitUptime = "00:08:00"
 	case "1 Active Hour":
-		speed = "10M/10M"; limitUptime = "01:00:00"
+		speed = "10M/10M"
+		limitUptime = "01:00:00"
 	case "3 Active Hours":
-		speed = "10M/10M"; limitUptime = "03:00:00"
+		speed = "10M/10M"
+		limitUptime = "03:00:00"
 	case "12 Active Hours":
-		speed = "10M/10M"; limitUptime = "12:00:00"
+		speed = "10M/10M"
+		limitUptime = "12:00:00"
 	case "24 Active Hours":
-		speed = "10M/10M"; limitUptime = "1d"
+		speed = "10M/10M"
+		limitUptime = "1d"
 
 	// --- UNLIMITED PLANS (Standard Time, 10Mbps) ---
 	default:
 		speed = "10M/10M"
-		if strings.Contains(description, "8 Mins") { sessionTimeout = "480" }
-		if strings.Contains(description, "1 Hour") { sessionTimeout = "3600" }
-		if strings.Contains(description, "3 Hours") { sessionTimeout = "10800" }
-		if strings.Contains(description, "12 Hours") { sessionTimeout = "43200" }
-		if strings.Contains(description, "24 Hours") { sessionTimeout = "86400" }
+		if strings.Contains(description, "8 Mins") {
+			sessionTimeout = "480"
+		}
+		if strings.Contains(description, "1 Hour") {
+			sessionTimeout = "3600"
+		}
+		if strings.Contains(description, "3 Hours") {
+			sessionTimeout = "10800"
+		}
+		if strings.Contains(description, "12 Hours") {
+			sessionTimeout = "43200"
+		}
+		if strings.Contains(description, "24 Hours") {
+			sessionTimeout = "86400"
+		}
 	}
 
-	// 4. Apply Speed
+	// 5. Apply Speed
 	if speed != "" {
 		tx.Exec("INSERT INTO radreply (username, attribute, op, value) VALUES (?, 'Mikrotik-Rate-Limit', ':=', ?)", username, speed)
 	}
 
-	// 5. Apply Time Limits
+	// 6. Apply Time Limits
 	if sessionTimeout != "" {
-		// Standard countdown (does not pause)
 		tx.Exec("INSERT INTO radreply (username, attribute, op, value) VALUES (?, 'Session-Timeout', ':=', ?)", username, sessionTimeout)
 	}
 	if limitUptime != "" {
-		// Active time (pauses when disconnected)
 		tx.Exec("INSERT INTO radreply (username, attribute, op, value) VALUES (?, 'Mikrotik-Total-Limit-Uptime', ':=', ?)", username, limitUptime)
 	}
 
-	// 6. Apply Data Limits
+	// 7. Apply Data Limits (CORRECTED NAME)
 	if limitBytes != "" {
-		tx.Exec("INSERT INTO radreply (username, attribute, op, value) VALUES (?, 'Mikrotik-Total-Limit-Bytes', ':=', ?)", username, limitBytes)
+		tx.Exec("INSERT INTO radreply (username, attribute, op, value) VALUES (?, 'Mikrotik-Total-Limit', ':=', ?)", username, limitBytes)
 	}
 
 	return tx.Commit()
