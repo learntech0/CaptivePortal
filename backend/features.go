@@ -14,12 +14,31 @@ func HandleStatus(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusBadRequest)
 		return
 	}
-	remaining := GetRemainingTime(mac)
-	if remaining > 0 {
-		json.NewEncoder(w).Encode(map[string]interface{}{"status": "active", "minutes_left": remaining / 60})
-	} else {
+
+	InitRadiusDB()
+	username := strings.ToUpper(mac)
+
+	// Does the user exist at all?
+	var count int
+	if err := radiusDB.QueryRow("SELECT COUNT(*) FROM radreply WHERE username = ?", username).Scan(&count); err != nil || count == 0 {
 		json.NewEncoder(w).Encode(map[string]interface{}{"status": "inactive"})
+		return
 	}
+
+	// Unlimited (Session-Timeout) -> report minutes left
+	var timeoutStr string
+	if err := radiusDB.QueryRow("SELECT value FROM radreply WHERE username = ? AND attribute = 'Session-Timeout'", username).Scan(&timeoutStr); err == nil && timeoutStr != "" {
+		remaining := GetRemainingTime(mac)
+		if remaining > 0 {
+			json.NewEncoder(w).Encode(map[string]interface{}{"status": "active", "minutes_left": remaining / 60})
+			return
+		}
+		json.NewEncoder(w).Encode(map[string]interface{}{"status": "inactive"})
+		return
+	}
+
+	// Data / Data+ / Unlimited+ -> active (no minutes count available)
+	json.NewEncoder(w).Encode(map[string]interface{}{"status": "active"})
 }
 
 // HandleReconnect allows users to regain access using their phone number
@@ -82,9 +101,7 @@ func HandleDevices(w http.ResponseWriter, r *http.Request) {
 	// Normally, you would use the MikroTik API here to fetch `/ip/hotspot/host`
 	// Since we don't have a direct API connection, we return a mock list.
 	mockDevices := []map[string]string{
-		{"mac": "0A:E9:E5:8F:A8:17", "name": "TECNO-POP-8"},
-		{"mac": "0E:37:F2:79:32:07", "name": "GABRIEL-BOXING"},
-		{"mac": "26:DC:1D:08:A1:B5", "name": "Galaxy-A05s"},
+		{"mac": "XX:XX:XX:XX:XX:XX", "name": "Unknown"},
 	}
 	json.NewEncoder(w).Encode(mockDevices)
 }

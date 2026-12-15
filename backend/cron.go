@@ -26,11 +26,17 @@ func HandleCron(w http.ResponseWriter, r *http.Request) {
 		JOIN radreply rr ON rc.username = rr.username
 		LEFT JOIN radacct ra ON rc.username = ra.username
 		WHERE (
-			-- Rule 1: Standard Time Packages expired
-			(rr.attribute = 'Session-Timeout' AND (ra.acctstoptime IS NOT NULL OR (ra.acctstarttime IS NOT NULL AND (ra.acctstarttime + CAST(rr.value AS UNSIGNED)) < UNIX_TIMESTAMP())))
-			OR 
-			-- Rule 2: Data or Active Time Packages (MikroTik automatically stops them when the limit is hit. We delete 5 mins later)
-			(rr.attribute IN ('Mikrotik-Total-Limit-Bytes', 'Mikrotik-Total-Limit-Uptime') AND ra.acctstoptime IS NOT NULL AND ra.acctstoptime < (UNIX_TIMESTAMP() - 300))
+			-- Rule 1: Unlimited (time only) - expired by Session-Timeout
+			(rr.attribute = 'Session-Timeout' AND (
+				ra.acctstoptime IS NOT NULL
+				OR (ra.acctstarttime IS NOT NULL AND (ra.acctstarttime + CAST(rr.value AS UNSIGNED)) < UNIX_TIMESTAMP())
+			))
+			OR
+			-- Rule 2: Data (time + data) and Data+ (data only) - MikroTik stopped them when quota or time was hit
+			(rr.attribute = 'Mikrotik-Total-Limit' AND ra.acctstoptime IS NOT NULL AND ra.acctstoptime < (UNIX_TIMESTAMP() - 300))
+			OR
+			-- Rule 3: Unlimited+ (active time only) - MikroTik stopped them when uptime was hit
+			(rr.attribute = 'Mikrotik-Total-Limit-Uptime' AND ra.acctstoptime IS NOT NULL AND ra.acctstoptime < (UNIX_TIMESTAMP() - 300))
 		);
 	`
 
