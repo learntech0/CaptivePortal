@@ -40,14 +40,15 @@ func HandleCron(w http.ResponseWriter, r *http.Request) {
 		);
 	`
 
-	_, err := radiusDB.Exec(query)
+	res, err := radiusDB.Exec(query)
 	if err != nil {
 		logf("cron: cleanup failed err=%v", err)
 		w.WriteHeader(http.StatusInternalServerError)
 		return
 	}
 
-	logf("cron: expired users cleaned up successfully")
+	affected, _ := res.RowsAffected()
+	logf("cron: cleaned %d expired users", affected)
 	w.WriteHeader(http.StatusOK)
 	w.Write([]byte(`{"status":"cleaned"}`))
 }

@@ -4,7 +4,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Connect to WiFi</title>
+    <title>Connect to OpenNet WiFi</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <style>
         .modal {
@@ -250,13 +250,15 @@
                 class="w-full px-4 py-2 mb-3 rounded bg-slate-900 border border-slate-700 font-mono uppercase">
 
             <!-- Device List -->
-            <div class="flex justify-between items-center mb-3">
-                <span class="text-xs text-slate-400">Devices on this network</span>
-                <button onclick="fetchDevices()" class="text-xs text-emerald-400 hover:underline">Refresh</button>
-            </div>
-            <div id="device-list"
-                class="max-h-32 overflow-y-auto text-xs space-y-1 mb-4 border border-slate-700 p-2 rounded bg-slate-900">
-                <!-- Devices injected here -->
+            <div class="hidden">
+                <div class="flex justify-between items-center mb-3">
+                    <span class="text-xs text-slate-400">Devices on this network</span>
+                    <button onclick="fetchDevices()" class="text-xs text-emerald-400 hover:underline">Refresh</button>
+                </div>
+                <div id="device-list"
+                    class="max-h-32 overflow-y-auto text-xs space-y-1 mb-4 border border-slate-700 p-2 rounded bg-slate-900">
+                    <!-- Devices injected here -->
+                </div>
             </div>
 
             <!-- NEW DROPDOWN with all packages -->

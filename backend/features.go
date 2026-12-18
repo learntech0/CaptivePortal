@@ -43,37 +43,42 @@ func HandleStatus(w http.ResponseWriter, r *http.Request) {
 
 // HandleReconnect allows users to regain access using their phone number
 func HandleReconnect(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Content-Type", "application/json")
-	var req ReconnectRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		w.WriteHeader(http.StatusBadRequest)
-		return
-	}
+    w.Header().Set("Content-Type", "application/json")
+    var req ReconnectRequest
+    if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+        w.WriteHeader(http.StatusBadRequest)
+        return
+    }
 
-	username := strings.ToUpper(req.Mac)
-	InitRadiusDB()
+    if !isValidPhone(req.Phone) || !isValidMAC(req.Mac) {
+        w.WriteHeader(http.StatusBadRequest)
+        json.NewEncoder(w).Encode(map[string]string{"message": "Invalid phone or MAC."})
+        return
+    }
 
-	// 1. Check if MAC exists
-	var totalTimeoutStr string
-	err := radiusDB.QueryRow("SELECT value FROM radreply WHERE username = ?", username).Scan(&totalTimeoutStr)
-	if err != nil {
-		w.WriteHeader(http.StatusUnauthorized)
-		json.NewEncoder(w).Encode(map[string]string{"message": "No active package found."})
-		return
-	}
+    username := strings.ToUpper(req.Mac)
+    InitRadiusDB()
 
-	// 2. Check Phone
-	var savedPhone string
-	radiusDB.QueryRow("SELECT value FROM radcheck WHERE username = ? AND attribute = 'User-Phone'", username).Scan(&savedPhone)
+    // 1. Confirm there is at least one radreply row (any package type)
+    var count int
+    if err := radiusDB.QueryRow("SELECT COUNT(*) FROM radreply WHERE username = ?", username).Scan(&count); err != nil || count == 0 {
+        w.WriteHeader(http.StatusUnauthorized)
+        json.NewEncoder(w).Encode(map[string]string{"message": "No active package found."})
+        return
+    }
 
-	if savedPhone != "" && savedPhone != formatKenyanPhone(req.Phone) {
-		w.WriteHeader(http.StatusUnauthorized)
-		json.NewEncoder(w).Encode(map[string]string{"message": "Phone number does not match the one used to pay."})
-		return
-	}
+    // 2. If we stored a phone number, it must match
+    var savedPhone string
+    radiusDB.QueryRow("SELECT value FROM radcheck WHERE username = ? AND attribute = 'User-Phone'", username).Scan(&savedPhone)
 
-	// 3. Success
-	json.NewEncoder(w).Encode(map[string]interface{}{"status": "success"})
+    if savedPhone != "" && savedPhone != formatKenyanPhone(req.Phone) {
+        w.WriteHeader(http.StatusUnauthorized)
+        json.NewEncoder(w).Encode(map[string]string{"message": "Phone number does not match the one used to pay."})
+        return
+    }
+
+    // 3. Success
+    json.NewEncoder(w).Encode(map[string]interface{}{"status": "success"})
 }
 
 // HandleVoucher simulates voucher redemption (You would need a MySQL table for real vouchers)
@@ -87,7 +92,12 @@ func HandleVoucher(w http.ResponseWriter, r *http.Request) {
 
 	// Example logic: If code starts with "WIFI-", it's valid (for testing)
 	if len(req.Code) > 5 && req.Code[:5] == "WIFI-" {
-		GrantAccess(req.Mac, "0000000000", 0, "1 Hour") // Give 1 hour
+		err := GrantAccess(req.Mac, "", 0, "1 Hour")
+		if err != nil {
+			w.WriteHeader(http.StatusInternalServerError)
+			json.NewEncoder(w).Encode(map[string]string{"status": "error", "message": "Failed to activate voucher."})
+			return
+		}
 		json.NewEncoder(w).Encode(map[string]interface{}{"status": "success"})
 	} else {
 		w.WriteHeader(http.StatusBadRequest)

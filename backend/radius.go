@@ -38,14 +38,20 @@ func GrantAccess(mac string, phone string, amount float64, description string) e
 
 	// 1. Clean up old entries
 	for _, table := range []string{"radcheck", "radreply"} {
-		tx.Exec(fmt.Sprintf("DELETE FROM %s WHERE username = ?", table), username)
+		if _, err := tx.Exec(fmt.Sprintf("DELETE FROM %s WHERE username = ?", table), username); err != nil {
+			return err
+		}
 	}
 
 	// 2. Authentication (MAC as password)
-	tx.Exec("INSERT INTO radcheck (username, attribute, op, value) VALUES (?, 'Cleartext-Password', ':=', ?)", username, password)
+	if _, err := tx.Exec("INSERT INTO radcheck (username, attribute, op, value) VALUES (?, 'Cleartext-Password', ':=', ?)", username, password); err != nil {
+		return err
+	}
 
 	// 3. Save Phone Number (for Reconnect feature)
-	tx.Exec("INSERT INTO radcheck (username, attribute, op, value) VALUES (?, 'User-Phone', ':=', ?)", username, phone)
+	if _, err := tx.Exec("INSERT INTO radcheck (username, attribute, op, value) VALUES (?, 'User-Phone', ':=', ?)", username, phone); err != nil {
+		return err
+	}
 
 	// 4. Determine Logic Based on Description
 	var speed string
@@ -132,20 +138,28 @@ func GrantAccess(mac string, phone string, amount float64, description string) e
 
 	// 5. Apply Speed
 	if speed != "" {
-		tx.Exec("INSERT INTO radreply (username, attribute, op, value) VALUES (?, 'Mikrotik-Rate-Limit', ':=', ?)", username, speed)
+		if _, err := tx.Exec("INSERT INTO radreply (username, attribute, op, value) VALUES (?, 'Mikrotik-Rate-Limit', ':=', ?)", username, speed); err != nil {
+			return err
+		}
 	}
 
 	// 6. Apply Time Limits
 	if sessionTimeout != "" {
-		tx.Exec("INSERT INTO radreply (username, attribute, op, value) VALUES (?, 'Session-Timeout', ':=', ?)", username, sessionTimeout)
+		if _, err := tx.Exec("INSERT INTO radreply (username, attribute, op, value) VALUES (?, 'Session-Timeout', ':=', ?)", username, sessionTimeout); err != nil {
+			return err
+		}
 	}
 	if limitUptime != "" {
-		tx.Exec("INSERT INTO radreply (username, attribute, op, value) VALUES (?, 'Mikrotik-Total-Limit-Uptime', ':=', ?)", username, limitUptime)
+		if _, err := tx.Exec("INSERT INTO radreply (username, attribute, op, value) VALUES (?, 'Mikrotik-Total-Limit-Uptime', ':=', ?)", username, limitUptime); err != nil {
+			return err
+		}
 	}
 
-	// 7. Apply Data Limits (CORRECTED NAME)
+	// 7. Apply Data Limits
 	if limitBytes != "" {
-		tx.Exec("INSERT INTO radreply (username, attribute, op, value) VALUES (?, 'Mikrotik-Total-Limit', ':=', ?)", username, limitBytes)
+		if _, err := tx.Exec("INSERT INTO radreply (username, attribute, op, value) VALUES (?, 'Mikrotik-Total-Limit', ':=', ?)", username, limitBytes); err != nil {
+			return err
+		}
 	}
 
 	return tx.Commit()
@@ -215,9 +229,11 @@ func IsCapacityReached() bool {
 // GetActiveUserCount counts how many users currently have time left in the system.
 func GetActiveUserCount() int {
 	InitRadiusDB()
-	// We count rows in radreply because every active user has a Session-Timeout
 	var count int
-	err := radiusDB.QueryRow("SELECT COUNT(*) FROM radreply WHERE attribute = 'Session-Timeout'").Scan(&count)
+	err := radiusDB.QueryRow(`
+        SELECT COUNT(DISTINCT username) FROM radreply
+        WHERE attribute IN ('Session-Timeout', 'Mikrotik-Total-Limit', 'Mikrotik-Total-Limit-Uptime')
+    `).Scan(&count)
 	if err != nil {
 		return 0
 	}
