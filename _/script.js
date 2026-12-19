@@ -163,7 +163,7 @@
         }
 
         if (remember) {
-            localStorage.setItem('userPhone', phone);
+            localStorage.setItem('userPhone', document.getElementById('tv-phone').value.trim());
         }
 
         const [amountStr, description] = packageValue.split('|');
