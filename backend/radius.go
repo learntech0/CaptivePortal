@@ -60,49 +60,52 @@ func GrantAccess(mac string, phone string, amount float64, description string) e
 	var sessionTimeout string
 
 	switch description {
-	// --- DATA PLANS (100Mbps) ---
+	// --- DATA PLANS (30Mbps) ---
 	case "200MB 1 Hr":
-		speed = "100M/100M"
+		speed = "30M/30M"
 		limitBytes = "200000000"
 		sessionTimeout = "3600"
 	case "500MB 3 Hrs":
-		speed = "100M/100M"
+		speed = "30M/30M"
 		limitBytes = "500000000"
 		sessionTimeout = "10800"
 	case "1Gb 8 Hrs":
-		speed = "100M/100M"
+		speed = "30M/30M"
 		limitBytes = "1000000000"
 		sessionTimeout = "28800"
 	case "2Gb 1 Day":
-		speed = "100M/100M"
+		speed = "30M/30M"
 		limitBytes = "2000000000"
 		sessionTimeout = "86400"
 	case "5Gb 3 Days":
-		speed = "100M/100M"
+		speed = "30M/30M"
 		limitBytes = "5000000000"
 		sessionTimeout = "259200"
 
-	// --- DATA+ PLANS (No Expiry, 100Mbps) ---
+	// --- DATA+ PLANS (No Expiry, 30Mbps) ---
 	case "200MB No Expiry":
-		speed = "100M/100M"
+		speed = "30M/30M"
 		limitBytes = "200000000"
 	case "450MB No Expiry":
-		speed = "100M/100M"
+		speed = "30M/30M"
 		limitBytes = "450000000"
 	case "1Gb No Expiry":
-		speed = "100M/100M"
+		speed = "30M/30M"
 		limitBytes = "1000000000"
 	case "2Gb No Expiry":
-		speed = "100M/100M"
+		speed = "30M/30M"
 		limitBytes = "2000000000"
 	case "3Gb No Expiry":
-		speed = "100M/100M"
+		speed = "30M/30M"
 		limitBytes = "3000000000"
 
 	// --- UNLIMITED+ PLANS (Active Time only, 10Mbps) ---
-	case "8 Active Mins":
+	case "10 Active Mins":
 		speed = "10M/10M"
-		limitUptime = "00:08:00"
+		limitUptime = "00:10:00"
+	case "25 Active Mins":
+		speed = "10M/10M"
+		limitUptime = "00:25:00"
 	case "1 Active Hour":
 		speed = "10M/10M"
 		limitUptime = "01:00:00"
@@ -119,8 +122,11 @@ func GrantAccess(mac string, phone string, amount float64, description string) e
 	// --- UNLIMITED PLANS (Standard Time, 10Mbps) ---
 	default:
 		speed = "10M/10M"
-		if strings.Contains(description, "8 Mins") {
-			sessionTimeout = "480"
+		if strings.Contains(description, "10 Mins") {
+			sessionTimeout = "600"
+		}
+		if strings.Contains(description, "25 Mins") {
+			sessionTimeout = "1500"
 		}
 		if strings.Contains(description, "1 Hour") {
 			sessionTimeout = "3600"

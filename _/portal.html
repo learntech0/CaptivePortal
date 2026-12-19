@@ -56,7 +56,8 @@
             class="flex-1 bg-slate-800 border border-slate-700 text-xs font-bold py-2 rounded-lg hover:bg-slate-700 transition">
             🔄 Reconnect
         </button>
-        <button onclick="document.getElementById('tv-modal').classList.add('active')"
+        <button
+            onclick="document.getElementById('tv-remember-phone').checked=false; document.getElementById('tv-modal').classList.add('active')"
             class="flex-1 bg-slate-800 border border-slate-700 text-xs font-bold py-2 rounded-lg hover:bg-slate-700 transition">
             📺 Pay for TV
         </button>
@@ -64,19 +65,26 @@
 
     <!-- Tabs -->
     <div class="w-full max-w-md bg-slate-800 rounded-t-xl flex border-b border-slate-700">
-        <div class="tab-btn active" onclick="switchTab('unlimited', this)">Unlimited</div>
-        <div class="tab-btn" onclick="switchTab('unlimited_plus', this)">Unlimited+</div>
-        <div class="tab-btn" onclick="switchTab('data', this)">Data</div>
-        <div class="tab-btn" onclick="switchTab('data_plus', this)">Data+</div>
+        <div class="tab-btn active" data-tab="unlimited" onclick="switchTab('unlimited', this)">Unlimited</div>
+        <div class="tab-btn" data-tab="unlimited_plus" onclick="switchTab('unlimited_plus', this)">Unlimited+</div>
+        <div class="tab-btn" data-tab="data" onclick="switchTab('data', this)">Data</div>
+        <div class="tab-btn" data-tab="data_plus" onclick="switchTab('data_plus', this)">Data+</div>
     </div>
 
     <!-- Pricing Grids (Hidden by default, toggled by JS) -->
     <div id="tab-unlimited" class="w-full max-w-md bg-slate-800 p-4 rounded-b-xl grid grid-cols-2 gap-3 mb-6">
-        <!-- 8 Mins -->
+        <!-- 10 Mins -->
         <div class="bg-slate-750 rounded-lg p-3 text-center border border-slate-700">
             <h3 class="text-xl font-black font-mono">Ksh 2</h3>
-            <p class="text-xs text-slate-400 mb-2">8 Mins</p>
-            <button onclick="promptPay(2, '8 Mins', this)"
+            <p class="text-xs text-slate-400 mb-2">10 Mins</p>
+            <button onclick="promptPay(2, '10 Mins', this)"
+                class="w-full bg-emerald-500 text-slate-900 font-bold py-1 rounded text-sm">Buy</button>
+        </div>
+        <!-- 25 Mins -->
+        <div class="bg-slate-750 rounded-lg p-3 text-center border border-slate-700">
+            <h3 class="text-xl font-black font-mono">Ksh 6</h3>
+            <p class="text-xs text-slate-400 mb-2">25 Mins</p>
+            <button onclick="promptPay(6, '25 Mins', this)"
                 class="w-full bg-emerald-500 text-slate-900 font-bold py-1 rounded text-sm">Buy</button>
         </div>
         <!-- 1 Hour -->
@@ -116,8 +124,14 @@
         class="w-full max-w-md bg-slate-800 p-4 rounded-b-xl grid grid-cols-2 gap-3 mb-6 hidden">
         <div class="bg-slate-750 rounded-lg p-3 text-center border border-slate-700">
             <h3 class="text-xl font-black font-mono">Ksh 5</h3>
-            <p class="text-xs text-slate-400 mb-2">8 Active Mins</p>
-            <button onclick="promptPay(5, '8 Active Mins', this)"
+            <p class="text-xs text-slate-400 mb-2">10 Active Mins</p>
+            <button onclick="promptPay(5, '10 Active Mins', this)"
+                class="w-full bg-blue-500 text-white font-bold py-1 rounded text-sm">Buy</button>
+        </div>
+        <div class="bg-slate-750 rounded-lg p-3 text-center border border-slate-700">
+            <h3 class="text-xl font-black font-mono">Ksh 10</h3>
+            <p class="text-xs text-slate-400 mb-2">25 Active Mins</p>
+            <button onclick="promptPay(10, '25 Active Mins', this)"
                 class="w-full bg-blue-500 text-white font-bold py-1 rounded text-sm">Buy</button>
         </div>
         <div class="bg-slate-750 rounded-lg p-3 text-center border border-slate-700">
@@ -231,107 +245,130 @@
                     class="text-emerald-400 font-bold"></span>, please enter your Safaricom number.</p>
             <input type="tel" id="modal-phone" placeholder="0712345678"
                 class="w-full px-4 py-2 mb-4 rounded bg-slate-900 border border-slate-700 font-mono text-lg">
+            <input type="tel" id="modal-phone" placeholder="0712345678"
+                class="w-full px-4 py-2 mb-3 rounded bg-slate-900 border border-slate-700 font-mono text-lg">
+
+            <label class="flex items-center gap-2 text-xs text-slate-400 mb-4 cursor-pointer">
+                <input type="checkbox" id="modal-remember-phone" class="accent-emerald-500">
+                Remember this number next time
+            </label>
+
             <div class="flex gap-2">
-                <button onclick="document.getElementById('phone-modal').classList.remove('active')"
-                    class="flex-1 bg-slate-700 py-2 rounded font-bold text-sm">Cancel</button>
-                <button onclick="submitPhoneAndPay()"
-                    class="flex-1 bg-emerald-500 text-slate-900 py-2 rounded font-bold text-sm">Pay Now</button>
-            </div>
-        </div>
-    </div>
-
-    <!-- TV Modal -->
-    <div id="tv-modal" class="modal">
-        <div class="bg-slate-800 p-6 rounded-xl w-full max-w-md border border-slate-700">
-            <h2 class="text-xl font-bold mb-4">📺 Pay for TV / Device</h2>
-            <p class="text-xs text-slate-400 mb-4">If your TV cannot show this page, enter its MAC address below.</p>
-
-            <!-- MAC Input -->
-            <input type="text" id="tv-mac" placeholder="AA:BB:CC:DD:EE:FF"
-                class="w-full px-4 py-2 mb-3 rounded bg-slate-900 border border-slate-700 font-mono uppercase">
-
-            <!-- Device List -->
-            <div class="hidden">
-                <div class="flex justify-between items-center mb-3">
-                    <span class="text-xs text-slate-400">Devices on this network</span>
-                    <button onclick="fetchDevices()" class="text-xs text-emerald-400 hover:underline">Refresh</button>
-                </div>
-                <div id="device-list"
-                    class="max-h-32 overflow-y-auto text-xs space-y-1 mb-4 border border-slate-700 p-2 rounded bg-slate-900">
-                <!-- Devices injected here -->
+                <div class="flex gap-2">
+                    <button onclick="document.getElementById('phone-modal').classList.remove('active')"
+                        class="flex-1 bg-slate-700 py-2 rounded font-bold text-sm">Cancel</button>
+                    <button onclick="submitPhoneAndPay()"
+                        class="flex-1 bg-emerald-500 text-slate-900 py-2 rounded font-bold text-sm">Pay Now</button>
                 </div>
             </div>
-
-            <!-- NEW DROPDOWN with all packages -->
-            <select id="tv-package"
-                class="w-full px-4 py-2 mb-4 rounded bg-slate-900 border border-slate-700 text-white">
-                <option value="">-- Choose Package --</option>
-                <optgroup label="Unlimited (10Mbps)">
-                    <option value="2|8 Mins">Ksh 2 - 8 Mins</option>
-                    <option value="10|1 Hour">Ksh 10 - 1 Hour</option>
-                    <option value="20|3 Hours">Ksh 20 - 3 Hours</option>
-                    <option value="40|12 Hours">Ksh 40 - 12 Hours</option>
-                    <option value="60|24 Hours">Ksh 60 - 24 Hours</option>
-                </optgroup>
-                <optgroup label="Unlimited+ (10Mbps - Active Time)">
-                    <option value="5|8 Active Mins">Ksh 5 - 8 Active Mins</option>
-                    <option value="20|1 Active Hour">Ksh 20 - 1 Active Hour</option>
-                    <option value="40|3 Active Hours">Ksh 40 - 3 Active Hours</option>
-                    <option value="80|12 Active Hours">Ksh 80 - 12 Active Hours</option>
-                    <option value="120|24 Active Hours">Ksh 120 - 24 Active Hours</option>
-                </optgroup>
-                <optgroup label="Data (100Mbps)">
-                    <option value="2|200MB 1 Hr">Ksh 2 - 200MB (1 Hr)</option>
-                    <option value="5|500MB 3 Hrs">Ksh 5 - 500MB (3 Hrs)</option>
-                    <option value="10|1Gb 8 Hrs">Ksh 10 - 1Gb (8 Hrs)</option>
-                    <option value="20|2Gb 1 Day">Ksh 20 - 2Gb (1 Day)</option>
-                    <option value="50|5Gb 3 Days">Ksh 50 - 5Gb (3 Days)</option>
-                </optgroup>
-                <optgroup label="Data+ (100Mbps - No Expiry)">
-                    <option value="5|200MB No Expiry">Ksh 5 - 200MB</option>
-                    <option value="10|450MB No Expiry">Ksh 10 - 450MB</option>
-                    <option value="20|1Gb No Expiry">Ksh 20 - 1Gb</option>
-                    <option value="35|2Gb No Expiry">Ksh 35 - 2Gb</option>
-                    <option value="50|3Gb No Expiry">Ksh 50 - 3Gb</option>
-                </optgroup>
-            </select>
-
-            <!-- Phone Input -->
-            <input type="tel" id="tv-phone" placeholder="M-Pesa Number"
-                class="w-full px-4 py-2 mb-4 rounded bg-slate-900 border border-slate-700 font-mono">
-
-            <!-- Buttons -->
-            <div class="flex gap-2">
-                <button onclick="document.getElementById('tv-modal').classList.remove('active')"
-                    class="flex-1 bg-slate-700 py-2 rounded font-bold text-sm">Cancel</button>
-                <button onclick="payForTV()"
-                    class="flex-1 bg-emerald-500 text-slate-900 py-2 rounded font-bold text-sm">Bind & Pay</button>
-            </div>
         </div>
-    </div>
 
-    <!-- Reconnect Modal -->
-    <div id="reconnect-modal" class="modal">
-        <div class="bg-slate-800 p-6 rounded-xl w-full max-w-md border border-slate-700">
-            <h2 class="text-xl font-bold mb-4">🔄 Already Have a Package?</h2>
-            <p class="text-xs text-slate-400 mb-4">Enter the M-Pesa number you used to pay to reconnect.</p>
-            <input type="tel" id="reconnect-phone" placeholder="0712345678"
-                class="w-full px-4 py-2 mb-4 rounded bg-slate-900 border border-slate-700 font-mono">
-            <div class="flex gap-2">
-                <button onclick="document.getElementById('reconnect-modal').classList.remove('active')"
-                    class="flex-1 bg-slate-700 py-2 rounded font-bold text-sm">Cancel</button>
-                <button onclick="reconnectUser()"
-                    class="flex-1 bg-blue-500 text-white py-2 rounded font-bold text-sm">Connect</button>
+        <!-- TV Modal -->
+        <div id="tv-modal" class="modal">
+            <div class="bg-slate-800 p-6 rounded-xl w-full max-w-md border border-slate-700">
+                <h2 class="text-xl font-bold mb-4">📺 Pay for TV / Device</h2>
+                <p class="text-xs text-slate-400 mb-4">If your TV cannot show this page, enter its MAC address below.
+                </p>
+
+                <!-- MAC Input -->
+                <input type="text" id="tv-mac" placeholder="AA:BB:CC:DD:EE:FF"
+                    class="w-full px-4 py-2 mb-3 rounded bg-slate-900 border border-slate-700 font-mono uppercase">
+
+                <!-- Device List -->
+                <div class="hidden">
+                    <div class="flex justify-between items-center mb-3">
+                        <span class="text-xs text-slate-400">Devices on this network</span>
+                        <button onclick="fetchDevices()"
+                            class="text-xs text-emerald-400 hover:underline">Refresh</button>
+                    </div>
+                    <div id="device-list"
+                        class="max-h-32 overflow-y-auto text-xs space-y-1 mb-4 border border-slate-700 p-2 rounded bg-slate-900">
+                        <!-- Devices injected here -->
+                    </div>
+                </div>
+
+                <!-- NEW DROPDOWN with all packages -->
+                <select id="tv-package"
+                    class="w-full px-4 py-2 mb-4 rounded bg-slate-900 border border-slate-700 text-white">
+                    <option value="">-- Choose Package --</option>
+                    <optgroup label="Unlimited (10Mbps)">
+                        <option value="2|10 Mins">Ksh 2 - 10 Mins</option>
+                        <option value="6|25 Mins">Ksh 6 - 25 Mins</option>
+                        <option value="10|1 Hour">Ksh 10 - 1 Hour</option>
+                        <option value="20|3 Hours">Ksh 20 - 3 Hours</option>
+                        <option value="40|12 Hours">Ksh 40 - 12 Hours</option>
+                        <option value="60|24 Hours">Ksh 60 - 24 Hours</option>
+                    </optgroup>
+                    <optgroup label="Unlimited+ (10Mbps - Active Time)">
+                        <option value="5|10 Active Mins">Ksh 5 - 10 Active Mins</option>
+                        <option value="10|25 Active Mins">Ksh 10 - 25 Active Mins</option>
+                        <option value="20|1 Active Hour">Ksh 20 - 1 Active Hour</option>
+                        <option value="40|3 Active Hours">Ksh 40 - 3 Active Hours</option>
+                        <option value="80|12 Active Hours">Ksh 80 - 12 Active Hours</option>
+                        <option value="120|24 Active Hours">Ksh 120 - 24 Active Hours</option>
+                    </optgroup>
+                    <optgroup label="Data (30Mbps)">
+                        <option value="2|200MB 1 Hr">Ksh 2 - 200MB (1 Hr)</option>
+                        <option value="5|500MB 3 Hrs">Ksh 5 - 500MB (3 Hrs)</option>
+                        <option value="10|1Gb 8 Hrs">Ksh 10 - 1Gb (8 Hrs)</option>
+                        <option value="20|2Gb 1 Day">Ksh 20 - 2Gb (1 Day)</option>
+                        <option value="50|5Gb 3 Days">Ksh 50 - 5Gb (3 Days)</option>
+                    </optgroup>
+                    <optgroup label="Data+ (30Mbps - No Expiry)">
+                        <option value="5|200MB No Expiry">Ksh 5 - 200MB</option>
+                        <option value="10|450MB No Expiry">Ksh 10 - 450MB</option>
+                        <option value="20|1Gb No Expiry">Ksh 20 - 1Gb</option>
+                        <option value="35|2Gb No Expiry">Ksh 35 - 2Gb</option>
+                        <option value="50|3Gb No Expiry">Ksh 50 - 3Gb</option>
+                    </optgroup>
+                </select>
+
+                <!-- Phone Input -->
+                <input type="tel" id="tv-phone" placeholder="M-Pesa Number"
+                    class="w-full px-4 py-2 mb-4 rounded bg-slate-900 border border-slate-700 font-mono">
+
+                <input type="tel" id="modal-phone" placeholder="0712345678"
+                    class="w-full px-4 py-2 mb-3 rounded bg-slate-900 border border-slate-700 font-mono text-lg">
+
+                <label class="flex items-center gap-2 text-xs text-slate-400 mb-4 cursor-pointer">
+                    <input type="checkbox" id="modal-remember-phone" class="accent-emerald-500">
+                    Remember this number next time
+                </label>
+
+                <div class="flex gap-2">
+                    <!-- Buttons -->
+                    <div class="flex gap-2">
+                        <button onclick="document.getElementById('tv-modal').classList.remove('active')"
+                            class="flex-1 bg-slate-700 py-2 rounded font-bold text-sm">Cancel</button>
+                        <button onclick="payForTV()"
+                            class="flex-1 bg-emerald-500 text-slate-900 py-2 rounded font-bold text-sm">Bind &
+                            Pay</button>
+                    </div>
+                </div>
             </div>
-        </div>
-    </div>
 
-    <script>
-        const clientMac = '$(mac)'.toUpperCase();
-        const clientIp = '$(ip)';
-        const routerIp = '192.168.0.1';
-    </script>
-    <script src="script.js"></script>
+            <!-- Reconnect Modal -->
+            <div id="reconnect-modal" class="modal">
+                <div class="bg-slate-800 p-6 rounded-xl w-full max-w-md border border-slate-700">
+                    <h2 class="text-xl font-bold mb-4">🔄 Already Have a Package?</h2>
+                    <p class="text-xs text-slate-400 mb-4">Enter the M-Pesa number you used to pay to reconnect.</p>
+                    <input type="tel" id="reconnect-phone" placeholder="0712345678"
+                        class="w-full px-4 py-2 mb-4 rounded bg-slate-900 border border-slate-700 font-mono">
+                    <div class="flex gap-2">
+                        <button onclick="document.getElementById('reconnect-modal').classList.remove('active')"
+                            class="flex-1 bg-slate-700 py-2 rounded font-bold text-sm">Cancel</button>
+                        <button onclick="reconnectUser()"
+                            class="flex-1 bg-blue-500 text-white py-2 rounded font-bold text-sm">Connect</button>
+                    </div>
+                </div>
+            </div>
+
+            <script>
+                const clientMac = '$(mac)'.toUpperCase();
+                const clientIp = '$(ip)';
+                const routerIp = '192.168.88.1';
+            </script>
+            <script src="script.js"></script>
 </body>
 
 </html>

@@ -68,6 +68,7 @@ func HandleRegister(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	req.Mac = normalizeMAC(req.Mac)
 	if !isValidPhone(req.Phone) || !isValidMAC(req.Mac) || !isValidRouterIP(req.RouterIp) {
 		w.WriteHeader(http.StatusBadRequest)
 		json.NewEncoder(w).Encode(map[string]string{"error": "Invalid data provided"})
@@ -115,7 +116,7 @@ func HandleRegister(w http.ResponseWriter, r *http.Request) {
 	passkey := getEnvOrFail("MPESA_PASSKEY")
 
 	// Request budget: 18s total, well under Vercel limits
-	ctxReq, cancel := context.WithTimeout(context.Background(), 18*time.Second)
+	ctxReq, cancel := context.WithTimeout(r.Context(), 18*time.Second)
 	defer cancel()
 
 	client := &http.Client{Timeout: 8 * time.Second}

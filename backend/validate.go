@@ -3,6 +3,7 @@ package backend
 import (
 	"net"
 	"regexp"
+	"strings"
 )
 
 var phoneRe = regexp.MustCompile(`^(?:0[17]\d{8}|254[17]\d{8}|[17]\d{8})$`)
@@ -22,4 +23,13 @@ func isValidRouterIP(s string) bool {
 		return false
 	}
 	return ip.IsPrivate()
+}
+
+func normalizeMAC(s string) string {
+    clean := regexp.MustCompile(`[^0-9A-Fa-f]`).ReplaceAllString(s, "")
+    if len(clean) != 12 {
+        return ""
+    }
+    clean = strings.ToUpper(clean)
+    return clean[0:2] + ":" + clean[2:4] + ":" + clean[4:6] + ":" + clean[6:8] + ":" + clean[8:10] + ":" + clean[10:12]
 }

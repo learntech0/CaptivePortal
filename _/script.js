@@ -23,19 +23,35 @@
 
         document.querySelectorAll('.tab-btn').forEach(el => el.classList.remove('active'));
         btn.classList.add('active');
+
+        localStorage.setItem('activeTab', tabId);
     };
+
+    // Restore last selected tab on page load
+    (function restoreTab() {
+        const savedTab = localStorage.getItem('activeTab');
+        if (!savedTab) return;
+        const btn = document.querySelector(`.tab-btn[data-tab="${savedTab}"]`);
+        const panel = document.getElementById('tab-' + savedTab);
+        if (btn && panel) {
+            document.querySelectorAll('[id^="tab-"]').forEach(el => el.classList.add('hidden'));
+            panel.classList.remove('hidden');
+            document.querySelectorAll('.tab-btn').forEach(el => el.classList.remove('active'));
+            btn.classList.add('active');
+        }
+    })();
 
     // Initiate Payment (Check if phone exists)
     window.promptPay = function (amount, desc, btn) {
         const phone = localStorage.getItem('userPhone');
         if (phone) {
-            // If we remember their phone, pay directly
             executePayment(phone, amount, desc, btn);
         } else {
-            // Show modal
             pendingPayment = { amount, desc, btn };
             document.getElementById('modal-package-name').textContent = desc;
             document.getElementById('modal-package-price').textContent = amount;
+            document.getElementById('modal-phone').value = '';
+            document.getElementById('modal-remember-phone').checked = false;
             document.getElementById('phone-modal').classList.add('active');
             document.getElementById('modal-phone').focus();
         }
@@ -43,9 +59,15 @@
 
     window.submitPhoneAndPay = function () {
         const phone = document.getElementById('modal-phone').value.trim();
+        const remember = document.getElementById('modal-remember-phone').checked;
         if (!phone) { alert("Please enter a phone number."); return; }
 
-        localStorage.setItem('userPhone', phone); // Remember for next time
+        if (remember) {
+            localStorage.setItem('userPhone', phone);
+        } else {
+            localStorage.removeItem('userPhone');
+        }
+
         document.getElementById('phone-modal').classList.remove('active');
         executePayment(phone, pendingPayment.amount, pendingPayment.desc, pendingPayment.btn);
     };
@@ -120,18 +142,30 @@
         }, 3000);
     }
 
+    // Helper: normalize MAC to AA:BB:CC:DD:EE:FF
+    function normalizeMac(raw) {
+        const clean = raw.replace(/[^0-9A-Fa-f]/g, '').toUpperCase();
+        if (clean.length !== 12) return null;
+        return clean.match(/.{2}/g).join(':');
+    }
+
     // Pay for TV
     window.payForTV = async function () {
-        const mac = document.getElementById('tv-mac').value.trim().toUpperCase();
+        const rawMac = document.getElementById('tv-mac').value.trim();
+        const mac = normalizeMac(rawMac);
         const packageValue = document.getElementById('tv-package').value;
         const phone = normalizePhone(document.getElementById('tv-phone').value.trim());
+        const remember = document.getElementById('tv-remember-phone').checked;
 
         if (!mac || !packageValue || !phone) {
-            alert("Please fill all fields correctly.");
+            alert("Please check the MAC address, package, and phone number.");
             return;
         }
 
-        // Split the value "20|3 Hours" into Amount and Description
+        if (remember) {
+            localStorage.setItem('userPhone', phone);
+        }
+
         const [amountStr, description] = packageValue.split('|');
         const amount = parseFloat(amountStr);
 
@@ -144,7 +178,7 @@
                     amount: amount,
                     mac: mac,
                     router_ip: routerIp,
-                    description: description // Send the exact description to Go backend
+                    description: description
                 })
             });
             const data = await res.json();
