@@ -42,9 +42,8 @@ func getEnvOrFail(key string) string {
 
 func formatKenyanPhone(raw string) string {
 	digits := strings.TrimSpace(raw)
-	if strings.HasPrefix(digits, "+") {
-		digits = digits[1:]
-	}
+	digits = strings.TrimPrefix(digits, "+")
+
 	if strings.HasPrefix(digits, "0") && len(digits) == 10 {
 		return "254" + digits[1:]
 	}
@@ -101,7 +100,7 @@ func HandleRegister(w http.ResponseWriter, r *http.Request) {
 		json.NewEncoder(w).Encode(map[string]string{"error": "Package description is required."})
 		return
 	}
-	
+
 	// accountRef can just be the MAC and a short string
 	accountRef := fmt.Sprintf("%s|%s", strings.ReplaceAll(normalizedMac, ":", ""), req.Description)
 

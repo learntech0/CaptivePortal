@@ -131,7 +131,7 @@
                     // Force MikroTik Login
                     setTimeout(() => {
                         window.location.href = `http://hotspot.wifi/login?username=${clientMac}&password=${clientMac}`;
-                    }, 1500);
+                    }, 3000);
                 }
             } catch (e) { }
             if (attempts >= 20) {

@@ -82,22 +82,27 @@ func GrantAccess(mac string, phone string, amount float64, description string) e
 		limitBytes = "5000000000"
 		sessionTimeout = "259200"
 
-	// --- DATA+ PLANS (No Expiry, 30Mbps) ---
-	case "200MB No Expiry":
+	// --- DATA+ PLANS (30Mbps, Data + Long Time) ---
+	case "200MB 1 Day":
 		speed = "30M/30M"
 		limitBytes = "200000000"
-	case "450MB No Expiry":
+		sessionTimeout = "86400"
+	case "450MB 3 Days":
 		speed = "30M/30M"
 		limitBytes = "450000000"
-	case "1Gb No Expiry":
+		sessionTimeout = "259200"
+	case "1Gb 1 Week":
 		speed = "30M/30M"
 		limitBytes = "1000000000"
-	case "2Gb No Expiry":
+		sessionTimeout = "604800"
+	case "2Gb 2 Weeks":
 		speed = "30M/30M"
 		limitBytes = "2000000000"
-	case "3Gb No Expiry":
+		sessionTimeout = "1209600"
+	case "3Gb 1 Month":
 		speed = "30M/30M"
 		limitBytes = "3000000000"
+		sessionTimeout = "2592000"
 
 	// --- UNLIMITED+ PLANS (Active Time only, 10Mbps) ---
 	case "10 Active Mins":
