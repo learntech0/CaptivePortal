@@ -53,6 +53,14 @@ func GrantAccess(mac string, phone string, amount float64, description string) e
 		return err
 	}
 
+	// 3b. Record purchase time (unix seconds). Cron Rule 0 uses this to
+	// expire pay-but-never-connect users so they don't hold capacity
+	// slots forever.
+	purchaseTS := strconv.FormatInt(time.Now().Unix(), 10)
+	if _, err := tx.Exec("INSERT INTO radcheck (username, attribute, op, value) VALUES (?, 'Purchase-Time', ':=', ?)", username, purchaseTS); err != nil {
+		return err
+	}
+
 	// 4. Determine Logic Based on Description
 	var speed string
 	var limitUptime string
@@ -187,9 +195,13 @@ func GetRemainingTime(mac string) int {
 	}
 	totalTimeout, _ := strconv.Atoi(totalTimeoutStr)
 
-	// Check if there is an active session in radacct to subtract used time
+	// Subtract ALL time ever used across every session (disconnecting and
+	// reconnecting must not reset the budget).
 	var usedSeconds int
-	err = radiusDB.QueryRow("SELECT IFNULL(acctsessiontime, 0) FROM radacct WHERE username = ? AND acctstoptime IS NULL ORDER BY radacctid DESC LIMIT 1", username).Scan(&usedSeconds)
+	err = radiusDB.QueryRow("SELECT IFNULL(SUM(acctsessiontime), 0) FROM radacct WHERE username = ?", username).Scan(&usedSeconds)
+	if err != nil {
+		usedSeconds = 0
+	}
 
 	remaining := totalTimeout - usedSeconds
 
@@ -250,3 +262,4 @@ func GetActiveUserCount() int {
 	}
 	return count
 }
+// Yes I'm ready for issues 4 and 5 (vouchers + real device list).
