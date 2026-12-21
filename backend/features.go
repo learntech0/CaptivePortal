@@ -29,6 +29,7 @@ func HandleStatus(w http.ResponseWriter, r *http.Request) {
 	var timeoutStr string
 	if err := radiusDB.QueryRow("SELECT value FROM radreply WHERE username = ? AND attribute = 'Session-Timeout'", username).Scan(&timeoutStr); err == nil && timeoutStr != "" {
 		remaining := GetRemainingTime(mac)
+		logf("Remaining Time: %d", remaining)
 		if remaining > 0 {
 			json.NewEncoder(w).Encode(map[string]interface{}{"status": "active", "minutes_left": remaining / 60})
 			return

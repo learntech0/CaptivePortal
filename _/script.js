@@ -119,27 +119,34 @@
 
     function pollStatus(btn, originalLabel) {
         let attempts = 0;
-        const interval = setInterval(async () => {
-            attempts++;
-            try {
-                const res = await fetch(`${BACKEND_STATUS}?mac=${clientMac}`);
-                const data = await res.json();
-                if (data.status === 'active') {
+
+        // Give the user time to see the PIN prompt and enter it
+        setTimeout(() => {
+            const interval = setInterval(async () => {
+                attempts++;
+                try {
+                    const res = await fetch(`${BACKEND_STATUS}?mac=${clientMac}`);
+                    const data = await res.json();
+                    if (data.status === 'active') {
+                        clearInterval(interval);
+                        showStatus(`🎉 Payment Successful! You are online.`, 'success');
+                        btn.textContent = 'Connected';
+
+                        // Wait 3s for MikroTik to see the new radreply row, then force login
+                        setTimeout(() => {
+                            window.location.href = `http://hotspot.wifi/login?username=${clientMac}&password=${clientMac}`;
+                        }, 3000);
+                        return;
+                    }
+                } catch (e) { }
+
+                if (attempts >= 15) {
                     clearInterval(interval);
-                    showStatus(`🎉 Payment Successful! You are online.`, 'success');
-                    btn.textContent = 'Connected';
-                    // Force MikroTik Login
-                    setTimeout(() => {
-                        window.location.href = `http://hotspot.wifi/login?username=${clientMac}&password=${clientMac}`;
-                    }, 3000);
+                    showStatus('Payment timed out. Please check your M-Pesa messages.', 'error');
+                    unlockButtons(btn, originalLabel);
                 }
-            } catch (e) { }
-            if (attempts >= 20) {
-                clearInterval(interval);
-                showStatus('Payment timed out. Please check your M-Pesa messages.', 'error');
-                unlockButtons(btn, originalLabel);
-            }
-        }, 3000);
+            }, 3000);
+        }, 6000);
     }
 
     // Helper: normalize MAC to AA:BB:CC:DD:EE:FF
