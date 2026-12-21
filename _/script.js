@@ -16,6 +16,18 @@
 
     function clearStatus() { statusBox.classList.add('hidden'); }
 
+    // On page load, check current status
+    try {
+        const res = await fetch(`${BACKEND_STATUS}?mac=${clientMac}`);
+        const data = await res.json();
+        if (data.status === 'active') {
+            showStatus(`✅ You are online${data.minutes_left ? ' — ' + data.minutes_left + ' min left' : ''}.`, 'success');
+            document.querySelectorAll('button[onclick^="promptPay"]').forEach(b => b.disabled = true);
+        } else if (data.status === 'paid_offline') {
+            showStatus(`💡 You have a package with credit remaining. Click "Reconnect" to get back online.`, 'success');
+        }
+    } catch (e) { /* ignore */ }
+
     // Tab Switching Logic
     window.switchTab = function (tabId, btn) {
         document.querySelectorAll('[id^="tab-"]').forEach(el => el.classList.add('hidden'));
@@ -104,7 +116,10 @@
             } else {
                 showStatus('STK Push sent! Enter your PIN.', 'success');
                 btn.textContent = 'Waiting for PIN...';
-                pollStatus(btn, originalLabel);
+                // Give the user time to see the PIN prompt and enter it
+                setTimeout(() => {
+                    pollStatus(btn, originalLabel);
+                }, 6000);
             }
         } catch (e) {
             showStatus('Connection error.', 'error');
@@ -120,33 +135,30 @@
     function pollStatus(btn, originalLabel) {
         let attempts = 0;
 
-        // Give the user time to see the PIN prompt and enter it
-        setTimeout(() => {
-            const interval = setInterval(async () => {
-                attempts++;
-                try {
-                    const res = await fetch(`${BACKEND_STATUS}?mac=${clientMac}`);
-                    const data = await res.json();
-                    if (data.status === 'active') {
-                        clearInterval(interval);
-                        showStatus(`🎉 Payment Successful! You are online.`, 'success');
-                        btn.textContent = 'Connected';
-
-                        // Wait 3s for MikroTik to see the new radreply row, then force login
-                        setTimeout(() => {
-                            window.location.href = `http://hotspot.wifi/login?username=${clientMac}&password=${clientMac}`;
-                        }, 3000);
-                        return;
-                    }
-                } catch (e) { }
-
-                if (attempts >= 15) {
+        const interval = setInterval(async () => {
+            attempts++;
+            try {
+                const res = await fetch(`${BACKEND_STATUS}?mac=${clientMac}`);
+                const data = await res.json();
+                if (data.status === 'active') {
                     clearInterval(interval);
-                    showStatus('Payment timed out. Please check your M-Pesa messages.', 'error');
-                    unlockButtons(btn, originalLabel);
+                    showStatus(`🎉 Payment Successful! You are online.`, 'success');
+                    btn.textContent = 'Connected';
+
+                    // Wait 2s for MikroTik to see the new radreply row, then force login
+                    setTimeout(() => {
+                        window.location.href = `http://hotspot.wifi/login?username=${clientMac}&password=${clientMac}`;
+                    }, 2000);
+                    return;
                 }
-            }, 3000);
-        }, 6000);
+            } catch (e) { }
+
+            if (attempts >= 10) {
+                clearInterval(interval);
+                showStatus('Payment timed out. Please check your M-Pesa messages.', 'error');
+                unlockButtons(btn, originalLabel);
+            }
+        }, 3000);
     }
 
     // Helper: normalize MAC to AA:BB:CC:DD:EE:FF
