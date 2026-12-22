@@ -23,6 +23,8 @@ func Handler(w http.ResponseWriter, r *http.Request) {
 		backend.HandleVoucher(w, r)
 	case "devices":
 		backend.HandleDevices(w, r) // For the TV MAC picker
+	case "admin/vouchers":
+		backend.HandleGenerateVouchers(w, r)
 	case "cron":
     	backend.HandleCron(w, r)
 	default:

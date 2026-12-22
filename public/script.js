@@ -2,6 +2,8 @@
     const BACKEND_REGISTER = 'https://captive-portal-ochre.vercel.app/api/register';
     const BACKEND_STATUS = 'https://captive-portal-ochre.vercel.app/api/status';
     const BACKEND_RECONNECT = 'https://captive-portal-ochre.vercel.app/api/reconnect';
+    const BACKEND_VOUCHER = 'https://captive-portal-ochre.vercel.app/api/voucher';
+    const BACKEND_DEVICES = 'https://captive-portal-ochre.vercel.app/api/devices';
 
     document.getElementById('dev-mac').textContent = `MAC: ${clientMac}`;
 
@@ -233,6 +235,59 @@
             }
         } catch (e) {
             alert("Connection error.");
+        }
+    };
+
+    // Fetch unauthenticated hotspot devices from the MikroTik (for the TV modal)
+    window.fetchDevices = async function () {
+        const list = document.getElementById('device-list');
+        try {
+            const res = await fetch(BACKEND_DEVICES);
+            const devices = await res.json();
+            list.innerHTML = '';
+
+            const candidates = (devices || []).filter(d => !d.authorized && d.mac !== clientMac);
+            if (!candidates.length) {
+                list.innerHTML = '<p class="text-slate-500 px-2">No unpaid devices found. Enter the MAC manually below.</p>';
+                return;
+            }
+            candidates.forEach(d => {
+                const row = document.createElement('button');
+                row.type = 'button';
+                row.className = 'w-full text-left px-2 py-1 rounded hover:bg-slate-800 flex justify-between items-center';
+                row.innerHTML = '<span class="font-mono">' + d.mac + '</span><span class="text-slate-500">' + (d.uptime || '') + '</span>';
+                row.onclick = () => { document.getElementById('tv-mac').value = d.mac; };
+                list.appendChild(row);
+            });
+            document.getElementById('tv-device-section').classList.remove('hidden');
+        } catch (e) {
+            list.innerHTML = '<p class="text-slate-500 px-2">Could not load devices. Enter the MAC manually.</p>';
+        }
+    };
+
+    // Redeem a printed voucher code
+    window.redeemVoucher = async function () {
+        const code = document.getElementById('voucher-code').value.trim().toUpperCase();
+        if (!code) { alert('Enter your voucher code.'); return; }
+
+        try {
+            const res = await fetch(BACKEND_VOUCHER, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ code: code, mac: clientMac })
+            });
+            const data = await res.json();
+            if (res.ok) {
+                alert('Voucher accepted: ' + (data.plan || 'package') + ' activated!');
+                document.getElementById('voucher-modal').classList.remove('active');
+                setTimeout(() => {
+                    window.location.href = `http://hotspot.wifi/login?username=${clientMac}&password=${clientMac}`;
+                }, 1500);
+            } else {
+                alert(data.message || 'Invalid or already-used voucher code.');
+            }
+        } catch (e) {
+            alert('Connection error.');
         }
     };
 })();
