@@ -17,4 +17,5 @@ type ReconnectRequest struct {
 type VoucherRequest struct {
 	Code string `json:"code"`
 	Mac  string `json:"mac"`
+	Phone    string  `json:"phone"`
 }

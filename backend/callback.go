@@ -60,6 +60,8 @@ func HandleCallback(w http.ResponseWriter, r *http.Request) {
 						logf("callback: GrantAccess failed mac=%s err=%v", sess.Mac, err)
 					} else {
 						logf("callback: granted mac=%s desc=%s", sess.Mac, sess.Description)
+					recordPayment(stk.CheckoutRequestID, sess.Phone, sess.Mac, sess.Amount, sess.Description, "mpesa")
+					SendPaymentReceipt(sess.Phone, sess.Amount, sess.Description)
 						_ = rdb.Del(ctx, stkKey).Err()
 					}
 				}

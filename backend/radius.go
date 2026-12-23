@@ -262,4 +262,30 @@ func GetActiveUserCount() int {
 	}
 	return count
 }
-// Yes I'm ready for issues 4 and 5 (vouchers + real device list).
+
+// knownPlanKeys mirrors the switch cases in GrantAccess. Keep it in sync
+// when you add a case. The init() below panics if AllPlans and this set
+// ever disagree, so you find out at startup instead of when a customer pays.
+var knownPlanKeys = map[string]bool{
+	"10 Mins": true, "25 Mins": true, "1 Hour": true,
+	"3 Hours": true, "12 Hours": true, "24 Hours": true,
+	"10 Active Mins": true, "25 Active Mins": true, "1 Active Hour": true,
+	"3 Active Hours": true, "12 Active Hours": true, "24 Active Hours": true,
+	"200MB 1 Hr": true, "500MB 3 Hrs": true, "1Gb 8 Hrs": true,
+	"2Gb 1 Day": true, "5Gb 3 Days": true,
+	"200MB 1 Day": true, "450MB 3 Days": true, "1Gb 1 Week": true,
+	"2Gb 2 Weeks": true, "3Gb 1 Month": true,
+}
+
+func init() {
+	for _, p := range AllPlans {
+		if !knownPlanKeys[p.Key] {
+			panic("plans.go: key " + p.Key + " has no case in GrantAccess")
+		}
+	}
+	for k := range knownPlanKeys {
+		if !voucherPlans[k] {
+			panic("radius.go: case " + k + " is not in AllPlans")
+		}
+	}
+}

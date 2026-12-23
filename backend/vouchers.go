@@ -7,25 +7,8 @@ import (
 	"net/http"
 	"os"
 	"strings"
+	"time"
 )
-
-// Plans a voucher may grant. Must match the descriptions in GrantAccess
-// (radius.go) EXACTLY — a typo would silently grant the wrong package
-// (GrantAccess falls back to a default for unknown descriptions).
-var voucherPlans = map[string]bool{
-	// Unlimited
-	"10 Mins": true, "25 Mins": true, "1 Hour": true,
-	"3 Hours": true, "12 Hours": true, "24 Hours": true,
-	// Unlimited+ (active time)
-	"10 Active Mins": true, "25 Active Mins": true, "1 Active Hour": true,
-	"3 Active Hours": true, "12 Active Hours": true, "24 Active Hours": true,
-	// Data
-	"200MB 1 Hr": true, "500MB 3 Hrs": true, "1Gb 8 Hrs": true,
-	"2Gb 1 Day": true, "5Gb 3 Days": true,
-	// Data+
-	"200MB 1 Day": true, "450MB 3 Days": true, "1Gb 1 Week": true,
-	"2Gb 2 Weeks": true, "3Gb 1 Month": true,
-}
 
 var voucherTableEnsured bool
 
@@ -40,6 +23,9 @@ func ensureVoucherTable() {
 			code VARCHAR(32) NOT NULL UNIQUE,
 			plan VARCHAR(64) NOT NULL,
 			amount DECIMAL(10,2) NOT NULL DEFAULT 0,
+			max_uses INT NOT NULL DEFAULT 1,
+			used_count INT NOT NULL DEFAULT 0,
+			valid_until TIMESTAMP NULL DEFAULT NULL,
 			status ENUM('unused','used','revoked') NOT NULL DEFAULT 'unused',
 			created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
 			used_at TIMESTAMP NULL DEFAULT NULL,
@@ -55,7 +41,11 @@ func ensureVoucherTable() {
 }
 
 // ---------------------------------------------------------------------------
-// Voucher redemption (public — called from the hotspot page)
+// Voucher / promo redemption (public — called from the hotspot page)
+//
+// One-time code : max_uses = 1, valid_until = NULL
+// Promo code    : max_uses > 1 and/or valid_until set (e.g. "FREE10",
+//                 500 uses, expires Sunday night)
 // ---------------------------------------------------------------------------
 
 func HandleVoucher(w http.ResponseWriter, r *http.Request) {
@@ -81,7 +71,12 @@ func HandleVoucher(w http.ResponseWriter, r *http.Request) {
 	code := strings.ToUpper(strings.TrimSpace(req.Code))
 
 	var plan, status string
-	err := radiusDB.QueryRow("SELECT plan, status FROM vouchers WHERE code = ?", code).Scan(&plan, &status)
+	var maxUses, usedCount int
+	var faceValue float64
+	var validUntil sql.NullTime
+	err := radiusDB.QueryRow(
+		"SELECT plan, status, max_uses, used_count, valid_until, amount FROM vouchers WHERE code = ?", code,
+	).Scan(&plan, &status, &maxUses, &usedCount, &validUntil, &faceValue)
 	if err == sql.ErrNoRows {
 		w.WriteHeader(http.StatusNotFound)
 		json.NewEncoder(w).Encode(map[string]string{"status": "error", "message": "Voucher code not found."})
@@ -93,16 +88,34 @@ func HandleVoucher(w http.ResponseWriter, r *http.Request) {
 		json.NewEncoder(w).Encode(map[string]string{"status": "error", "message": "Lookup failed."})
 		return
 	}
-	if status != "unused" {
+	if status == "revoked" {
 		w.WriteHeader(http.StatusConflict)
-		json.NewEncoder(w).Encode(map[string]string{"status": "error", "message": "Voucher has already been used."})
+		json.NewEncoder(w).Encode(map[string]string{"status": "error", "message": "This code has been revoked."})
+		return
+	}
+	if status == "used" || usedCount >= maxUses {
+		w.WriteHeader(http.StatusConflict)
+		json.NewEncoder(w).Encode(map[string]string{"status": "error", "message": "Voucher has already been fully used."})
+		return
+	}
+	if validUntil.Valid && !validUntil.Time.After(time.Now()) {
+		w.WriteHeader(http.StatusGone)
+		json.NewEncoder(w).Encode(map[string]string{"status": "error", "message": "This promo code has expired."})
 		return
 	}
 
-	// Atomically claim the voucher: only ONE concurrent request can win the
-	// UPDATE, so a code can never be redeemed twice at the same instant.
-	res, err := radiusDB.Exec(
-		"UPDATE vouchers SET status='used', used_at=NOW(), used_by=? WHERE code=? AND status='unused'",
+	// Atomically claim one use: only ONE concurrent request can win the
+	// UPDATE (used_count < max_uses re-checks inside the statement).
+	res, err := radiusDB.Exec(`
+		UPDATE vouchers
+		SET used_count = used_count + 1,
+		    used_at = NOW(),
+		    used_by = ?,
+		    status = IF(used_count + 1 >= max_uses, 'used', 'unused')
+		WHERE code = ?
+		  AND status = 'unused'
+		  AND used_count < max_uses
+		  AND (valid_until IS NULL OR valid_until > NOW())`,
 		strings.ToUpper(mac), code,
 	)
 	if err != nil {
@@ -113,32 +126,43 @@ func HandleVoucher(w http.ResponseWriter, r *http.Request) {
 	}
 	if n, _ := res.RowsAffected(); n != 1 {
 		w.WriteHeader(http.StatusConflict)
-		json.NewEncoder(w).Encode(map[string]string{"status": "error", "message": "Voucher has already been used."})
+		json.NewEncoder(w).Encode(map[string]string{"status": "error", "message": "Voucher has already been fully used."})
 		return
 	}
 
 	if err := GrantAccess(mac, "", 0, plan); err != nil {
-		// Roll the claim back so a transient failure doesn't burn the voucher.
-		radiusDB.Exec("UPDATE vouchers SET status='unused', used_at=NULL, used_by=NULL WHERE code=?", code)
+		// Roll the claim back so a transient failure doesn't burn the code.
+		radiusDB.Exec("UPDATE vouchers SET used_count = used_count - 1, status='unused' WHERE code=?", code)
 		logf("voucher: GrantAccess failed code=%s mac=%s err=%v", code, mac, err)
 		w.WriteHeader(http.StatusInternalServerError)
-		json.NewEncoder(w).Encode(map[string]string{"status": "error", "message": "Failed to activate voucher. Try again."})
+		json.NewEncoder(w).Encode(map[string]string{"status": "error", "message": "Failed to activate. Try again."})
 		return
 	}
 
+	receiptPhone := formatKenyanPhone(req.Phone)
+	recordPayment("", receiptPhone, mac, faceValue, plan, "voucher")
+	if req.Phone != "" {
+		SendPaymentReceipt(receiptPhone, faceValue, plan)
+	}
+
 	logf("voucher: redeemed code=%s plan=%q mac=%s", code, plan, mac)
-	json.NewEncoder(w).Encode(map[string]interface{}{"status": "success", "plan": plan})
+	json.NewEncoder(w).Encode(map[string]interface{}{
+		"status": "success",
+		"plan":   plan,
+	})
 }
 
 // ---------------------------------------------------------------------------
-// Voucher generation (admin — protect with ADMIN_SECRET)
+// Voucher / promo generation (admin — protect with ADMIN_SECRET)
 // ---------------------------------------------------------------------------
 
 type GenerateVouchersRequest struct {
-	Plan   string  `json:"plan"`             // must exist in voucherPlans
-	Count  int     `json:"count"`            // 1..500 per batch
-	Amount float64 `json:"amount,omitempty"` // face value, record-keeping only
-	Prefix string  `json:"prefix,omitempty"` // e.g. "WIFI" -> WIFI-XXXX-XXXX
+	Plan       string  `json:"plan"`                  // must exist in voucherPlans
+	Count      int     `json:"count"`                 // 1..500 per batch
+	Amount     float64 `json:"amount,omitempty"`      // face value, record only
+	Prefix     string  `json:"prefix,omitempty"`      // e.g. "WIFI" -> WIFI-XXXX-XXXX
+	MaxUses    int     `json:"max_uses,omitempty"`    // >1 makes a shared promo code
+	ValidHours int     `json:"valid_hours,omitempty"` // >0 makes the code time-limited
 }
 
 // No 0/O, 1/I/L — safe to read aloud or print on scratch cards.
@@ -195,6 +219,9 @@ func HandleGenerateVouchers(w http.ResponseWriter, r *http.Request) {
 		json.NewEncoder(w).Encode(map[string]string{"error": "Count must be between 1 and 500."})
 		return
 	}
+	if req.MaxUses < 1 {
+		req.MaxUses = 1
+	}
 
 	prefix := strings.ToUpper(strings.TrimSpace(req.Prefix))
 
@@ -205,7 +232,12 @@ func HandleGenerateVouchers(w http.ResponseWriter, r *http.Request) {
 	}
 	defer tx.Rollback()
 
-	stmt, err := tx.Prepare("INSERT INTO vouchers (code, plan, amount) VALUES (?, ?, ?)")
+	var stmt *sql.Stmt
+	if req.ValidHours > 0 {
+		stmt, err = tx.Prepare("INSERT INTO vouchers (code, plan, amount, max_uses, valid_until) VALUES (?, ?, ?, ?, DATE_ADD(NOW(), INTERVAL ? HOUR))")
+	} else {
+		stmt, err = tx.Prepare("INSERT INTO vouchers (code, plan, amount, max_uses) VALUES (?, ?, ?, ?)")
+	}
 	if err != nil {
 		w.WriteHeader(http.StatusInternalServerError)
 		return
@@ -214,13 +246,18 @@ func HandleGenerateVouchers(w http.ResponseWriter, r *http.Request) {
 
 	codes := make([]string, 0, req.Count)
 	for i := 0; i < req.Count; i++ {
-		// A random collision with an existing code is astronomically unlikely,
-		// but UNIQUE enforces it — retry a few times instead of failing.
+		// A random collision is astronomically unlikely, but UNIQUE
+		// enforces it — retry a few times instead of failing.
 		var code string
 		inserted := false
 		for attempt := 0; attempt < 5 && !inserted; attempt++ {
 			code = generateVoucherCode(prefix)
-			if _, err := stmt.Exec(code, req.Plan, req.Amount); err == nil {
+			if req.ValidHours > 0 {
+				_, err = stmt.Exec(code, req.Plan, req.Amount, req.MaxUses, req.ValidHours)
+			} else {
+				_, err = stmt.Exec(code, req.Plan, req.Amount, req.MaxUses)
+			}
+			if err == nil {
 				inserted = true
 			} else if !strings.Contains(err.Error(), "Duplicate entry") {
 				logf("vouchers: insert failed err=%v", err)
@@ -241,6 +278,11 @@ func HandleGenerateVouchers(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	logf("vouchers: generated %d codes plan=%q amount=%v", req.Count, req.Plan, req.Amount)
-	json.NewEncoder(w).Encode(map[string]interface{}{"codes": codes})
+	logf("vouchers: generated %d codes plan=%q amount=%v max_uses=%d valid_hours=%d",
+		req.Count, req.Plan, req.Amount, req.MaxUses, req.ValidHours)
+	json.NewEncoder(w).Encode(map[string]interface{}{
+		"codes":       codes,
+		"max_uses":    req.MaxUses,
+		"valid_hours": req.ValidHours,
+	})
 }

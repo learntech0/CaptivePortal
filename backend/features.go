@@ -1,84 +1,106 @@
 package backend
 
 import (
+	"database/sql"
 	"encoding/json"
 	"net/http"
-	"strconv"
+    "strconv"
 	"strings"
 )
 
-// HandleStatus is used by the frontend to poll if a user is logged in
+// HandleStatus reports whether the device currently has an authenticated
+// session, and how much credit (time or data) is left.
+//
+// Single round-trip query per poll: the portal calls this every 3 seconds,
+// so 7 queries per call adds up quickly at scale.
 func HandleStatus(w http.ResponseWriter, r *http.Request) {
-    w.Header().Set("Content-Type", "application/json")
-    mac := r.URL.Query().Get("mac")
-    if mac == "" {
-        w.WriteHeader(http.StatusBadRequest)
-        return
-    }
+	w.Header().Set("Content-Type", "application/json")
+	mac := r.URL.Query().Get("mac")
+	if mac == "" {
+		w.WriteHeader(http.StatusBadRequest)
+		return
+	}
 
-    InitRadiusDB()
-    username := strings.ToUpper(mac)
+	InitRadiusDB()
+	username := strings.ToUpper(mac)
 
-    // 1. Does the user have a package in radreply?
-    var count int
-    if err := radiusDB.QueryRow(
-        "SELECT COUNT(*) FROM radreply WHERE username = ?", username,
-    ).Scan(&count); err != nil || count == 0 {
-        json.NewEncoder(w).Encode(map[string]interface{}{"status": "inactive"})
-        return
-    }
+	var (
+		hasTimeout   bool
+		timeoutStr   string
+		hasData      bool
+		hasUptime    bool
+		liveSessions int
+		usedSeconds  int64
+	)
 
-    // 2. Determine how much credit is left (time or data)
-    var timeoutStr string
-    hasTimeout := radiusDB.QueryRow(
-        "SELECT value FROM radreply WHERE username = ? AND attribute = 'Session-Timeout'",
-        username,
-    ).Scan(&timeoutStr) == nil && timeoutStr != ""
+	// One query returns everything we need about the user.
+	err := radiusDB.QueryRow(`
+		SELECT
+			EXISTS(SELECT 1 FROM radreply WHERE username = ? AND attribute = 'Session-Timeout'),
+			IFNULL((SELECT value FROM radreply WHERE username = ? AND attribute = 'Session-Timeout' LIMIT 1), ''),
+			EXISTS(SELECT 1 FROM radreply WHERE username = ? AND attribute = 'Mikrotik-Total-Limit'),
+			EXISTS(SELECT 1 FROM radreply WHERE username = ? AND attribute = 'Mikrotik-Total-Limit-Uptime'),
+			(SELECT COUNT(*) FROM radacct WHERE username = ? AND acctstoptime IS NULL),
+			IFNULL((SELECT SUM(acctsessiontime) FROM radacct WHERE username = ?), 0)
+	`,
+		username, username, username, username, username, username,
+	).Scan(&hasTimeout, &timeoutStr, &hasData, &hasUptime, &liveSessions, &usedSeconds)
 
-    var limitBytesStr string
-    hasData := radiusDB.QueryRow(
-        "SELECT value FROM radreply WHERE username = ? AND attribute = 'Mikrotik-Total-Limit'",
-        username,
-    ).Scan(&limitBytesStr) == nil && limitBytesStr != ""
+	if err != nil {
+		if err == sql.ErrNoRows {
+			json.NewEncoder(w).Encode(map[string]interface{}{"status": "inactive"})
+			return
+		}
+		logf("status: query failed mac=%s err=%v", mac, err)
+		w.WriteHeader(http.StatusInternalServerError)
+		return
+	}
 
-    var limitUptimeStr string
-    hasUptime := radiusDB.QueryRow(
-        "SELECT value FROM radreply WHERE username = ? AND attribute = 'Mikrotik-Total-Limit-Uptime'",
-        username,
-    ).Scan(&limitUptimeStr) == nil && limitUptimeStr != ""
+	// No package at all.
+	if !hasTimeout && !hasData && !hasUptime {
+		json.NewEncoder(w).Encode(map[string]interface{}{"status": "inactive"})
+		return
+	}
 
-    // 3. Is there a live authenticated session on MikroTik?
-    var liveSessions int
-    radiusDB.QueryRow(
-        "SELECT COUNT(*) FROM radacct WHERE username = ? AND acctstoptime IS NULL",
-        username,
-    ).Scan(&liveSessions)
+	resp := map[string]interface{}{}
 
-    // 4. Build the response
-    resp := map[string]interface{}{}
+	if liveSessions > 0 {
+		resp["status"] = "active"
+		if hasTimeout && timeoutStr != "" {
+			total, _ := strconv.Atoi(timeoutStr)
+			remaining := total - int(usedSeconds)
+			if remaining < 0 {
+				remaining = 0
+			}
+			resp["minutes_left"] = remaining / 60
 
-    if liveSessions > 0 {
-        resp["status"] = "active"
-        if hasTimeout {
-            remaining := GetRemainingTime(mac)
-            resp["minutes_left"] = remaining / 60
-        }
-    } else {
-        // Has credit, but not currently authenticated on MikroTik
-        resp["status"] = "paid_offline"
-        if hasTimeout {
-            // remaining time available to resume
-            resp["minutes_left"] = computeRemainingWithoutLiveSession(mac) / 60
-        }
-        if hasData {
-            resp["data_package"] = true
-        }
-        if hasUptime {
-            resp["active_time_package"] = true
-        }
-    }
+			// Mirror the old behavior: if time is exhausted, drop the rows
+			// so MikroTik can't re-authenticate.
+			if remaining <= 0 {
+				radiusDB.Exec("DELETE FROM radcheck WHERE username = ?", username)
+				radiusDB.Exec("DELETE FROM radreply WHERE username = ?", username)
+				resp["status"] = "inactive"
+			}
+		}
+	} else {
+		resp["status"] = "paid_offline"
+		if hasTimeout && timeoutStr != "" {
+			total, _ := strconv.Atoi(timeoutStr)
+			remaining := total - int(usedSeconds)
+			if remaining < 0 {
+				remaining = 0
+			}
+			resp["minutes_left"] = remaining / 60
+		}
+		if hasData {
+			resp["data_package"] = true
+		}
+		if hasUptime {
+			resp["active_time_package"] = true
+		}
+	}
 
-    json.NewEncoder(w).Encode(resp)
+	json.NewEncoder(w).Encode(resp)
 }
 
 // For paid_offline: use the most recent session's used time, or return the full

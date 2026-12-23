@@ -242,7 +242,7 @@
     window.fetchDevices = async function () {
         const list = document.getElementById('device-list');
         try {
-            const res = await fetch(BACKEND_DEVICES);
+            const res = await fetch(`${BACKEND_DEVICES}?router=${routerIp}`);
             const devices = await res.json();
             list.innerHTML = '';
 

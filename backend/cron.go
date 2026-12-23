@@ -168,10 +168,20 @@ func HandleCron(w http.ResponseWriter, r *http.Request) {
 			OR
 
 			-- Rule 3: Unlimited+ (active time only) - ended by limit kick.
-			(rr.attribute = 'Mikrotik-Total-Limit-Uptime'
-			AND ra.acctstoptime IS NOT NULL
-			AND ra.acctterminatecause = 'Session-Timeout'
-			AND ra.acctstoptime < (UNIX_TIMESTAMP() - 300))
+			(
+				rr.attribute = 'Mikrotik-Total-Limit-Uptime'
+				AND EXISTS (
+					SELECT 1 FROM radacct ra
+					WHERE ra.username = rc.username
+					AND ra.acctstoptime IS NOT NULL
+					AND ra.acctterminatecause = 'Session-Timeout'
+					AND ra.acctstoptime < (UNIX_TIMESTAMP() - 300)
+				)
+				AND NOT EXISTS (
+					SELECT 1 FROM radacct ra
+					WHERE ra.username = rc.username AND ra.acctstoptime IS NULL
+				)
+			)
 		);
 	`
 
