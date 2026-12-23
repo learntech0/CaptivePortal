@@ -1,7 +1,16 @@
 {
   "version": 2,
+  "functions": {
+    "api/index.go": {
+      "runtime": "go1.x",
+      "memory": 256,
+      "maxDuration": 20
+    }
+  },
   "routes": [
     { "src": "/api/(.*)", "dest": "/api/index?route=$1" },
+    { "src": "/admin", "dest": "/public/admin.html" },
+    { "src": "/admin/", "dest": "/public/admin.html" },
     { "src": "/(.*)", "dest": "/public/$1" }
   ]
 }

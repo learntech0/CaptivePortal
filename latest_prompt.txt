@@ -1,4 +1,0 @@
-Let us improve vouchers, since other packages are hardcoded, I voucher package to not be hardcoded. In vouchers instead of showing package options, let it be user defined where admin set own time, own data and even own transmit and receive speed per voucher. Setting data limit is optional which defaults to uncapped data, same with speed
-
-39714175
-52404149

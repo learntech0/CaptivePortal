@@ -11,13 +11,6 @@ import (
 )
 
 // SMS receipts via Africa's Talking (Kenya).
-//
-// Env vars:
-//
-//	SMS_ENABLED=true
-//	AT_USERNAME        Africa's Talking username (usually your account name)
-//	AT_API_KEY         from africastalking.com > Settings > API Key
-//	AT_FROM            optional sender ID (requires AT approval); defaults to AT shortcode
 func smsConfigured() bool {
 	return os.Getenv("SMS_ENABLED") == "true" &&
 		os.Getenv("AT_USERNAME") != "" && os.Getenv("AT_API_KEY") != ""
