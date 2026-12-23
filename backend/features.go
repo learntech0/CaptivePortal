@@ -33,7 +33,9 @@ func HandleStatus(w http.ResponseWriter, r *http.Request) {
 		usedSeconds  int64
 	)
 
-	// One query returns everything we need about the user.
+	// One query returns everything. usedSeconds only counts sessions that
+	// started at/after Purchase-Time, so historical sessions from earlier
+	// purchases don't count against the new package.
 	err := radiusDB.QueryRow(`
 		SELECT
 			EXISTS(SELECT 1 FROM radreply WHERE username = ? AND attribute = 'Session-Timeout'),
@@ -41,9 +43,18 @@ func HandleStatus(w http.ResponseWriter, r *http.Request) {
 			EXISTS(SELECT 1 FROM radreply WHERE username = ? AND attribute = 'Mikrotik-Total-Limit'),
 			EXISTS(SELECT 1 FROM radreply WHERE username = ? AND attribute = 'Mikrotik-Total-Limit-Uptime'),
 			(SELECT COUNT(*) FROM radacct WHERE username = ? AND acctstoptime IS NULL),
-			IFNULL((SELECT SUM(acctsessiontime) FROM radacct WHERE username = ?), 0)
+			IFNULL((
+				SELECT SUM(ra.acctsessiontime)
+				FROM radacct ra
+				WHERE ra.username = ?
+				  AND ra.acctstarttime >= COALESCE(
+						(SELECT CAST(value AS UNSIGNED) FROM radcheck
+						 WHERE username = ? AND attribute = 'Purchase-Time'),
+						0
+					  )
+			), 0)
 	`,
-		username, username, username, username, username, username,
+		username, username, username, username, username, username, username,
 	).Scan(&hasTimeout, &timeoutStr, &hasData, &hasUptime, &liveSessions, &usedSeconds)
 
 	if err != nil {
@@ -56,7 +67,6 @@ func HandleStatus(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// No package at all.
 	if !hasTimeout && !hasData && !hasUptime {
 		json.NewEncoder(w).Encode(map[string]interface{}{"status": "inactive"})
 		return
@@ -74,8 +84,6 @@ func HandleStatus(w http.ResponseWriter, r *http.Request) {
 			}
 			resp["minutes_left"] = remaining / 60
 
-			// Mirror the old behavior: if time is exhausted, drop the rows
-			// so MikroTik can't re-authenticate.
 			if remaining <= 0 {
 				radiusDB.Exec("DELETE FROM radcheck WHERE username = ?", username)
 				radiusDB.Exec("DELETE FROM radreply WHERE username = ?", username)
@@ -103,34 +111,6 @@ func HandleStatus(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(resp)
 }
 
-// For paid_offline: use the most recent session's used time, or return the full
-// timeout if no session yet (user paid but never connected).
-func computeRemainingWithoutLiveSession(mac string) int {
-    InitRadiusDB()
-    username := strings.ToUpper(mac)
-
-    var totalStr string
-    if err := radiusDB.QueryRow(
-        "SELECT value FROM radreply WHERE username = ? AND attribute = 'Session-Timeout'",
-        username,
-    ).Scan(&totalStr); err != nil {
-        return 0
-    }
-    total, _ := strconv.Atoi(totalStr)
-
-    // Sum all time used across all sessions for this user
-    var used int
-    radiusDB.QueryRow(
-        "SELECT IFNULL(SUM(acctsessiontime), 0) FROM radacct WHERE username = ?",
-        username,
-    ).Scan(&used)
-
-    remaining := total - used
-    if remaining < 0 {
-        remaining = 0
-    }
-    return remaining
-}
 
 // HandleReconnect allows users to regain access using their phone number
 func HandleReconnect(w http.ResponseWriter, r *http.Request) {

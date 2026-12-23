@@ -20,7 +20,6 @@ const defaultFirstConnectWindow = 86400 // 24 hours
 const disconnectGraceSeconds = 300 // 5 minutes
 
 func HandleCron(w http.ResponseWriter, r *http.Request) {
-	// Security check: Only allow the VPS to trigger this
 	secret := os.Getenv("CRON_SECRET")
 	if secret == "" || r.Header.Get("X-Cron-Secret") != secret {
 		w.WriteHeader(http.StatusForbidden)
@@ -30,16 +29,27 @@ func HandleCron(w http.ResponseWriter, r *http.Request) {
 	InitRadiusDB()
 
 	// ---------------------------------------------------------------------
+	// STEP 0: close stale open sessions.
+	//
+	// MikroTik stops sending Interim-Updates when a device disconnects or
+	// the router reboots without a Stop packet. Those rows stay with
+	// acctstoptime IS NULL forever and cause liveSessions > 0 for every
+	// subsequent /api/status call. Any session whose last update is more
+	// than 10 minutes old is presumed dead.
+	// ---------------------------------------------------------------------
+	if _, err := radiusDB.Exec(`
+		UPDATE radacct
+		SET acctstoptime = UNIX_TIMESTAMP(),
+		    acctterminatecause = 'Stale-Session'
+		WHERE acctstoptime IS NULL
+		  AND acctupdatetime < (UNIX_TIMESTAMP() - 600)
+	`); err != nil {
+		logf("cron: stale session sweep failed err=%v", err)
+	}
+
+	// ---------------------------------------------------------------------
 	// STEP 1: expire "paid but NEVER connected" purchases.
-	//
-	// A purchase dies only when the user has no radacct rows at all AND the
-	// first-connect window has passed:
-	//     window = Session-Timeout (plan duration) or 24h for uptime plans
-	//     deadline = purchase time + window + purchaseGraceSeconds
-	//
-	// This stops pay-but-never-connect users from holding capacity slots
-	// forever, while never cutting someone who still had time to connect.
-	// Every expired username is logged so it can be refunded manually.
+	// (unchanged)
 	// ---------------------------------------------------------------------
 	staleQuery := `
 		SELECT DISTINCT rc.username
@@ -58,7 +68,7 @@ func HandleCron(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-		stale := []string{}
+	stale := []string{}
 	for rows.Next() {
 		var u string
 		if err := rows.Scan(&u); err == nil {
@@ -75,7 +85,6 @@ func HandleCron(w http.ResponseWriter, r *http.Request) {
 
 	var staleRemoved int64
 	for _, u := range stale {
-		// Refund trail: log every expired purchase with its username.
 		logf("cron: expired never-connected purchase username=%s (refund candidate)", u)
 		r1, err1 := radiusDB.Exec("DELETE FROM radcheck WHERE username = ?", u)
 		r2, err2 := radiusDB.Exec("DELETE FROM radreply WHERE username = ?", u)
@@ -91,23 +100,26 @@ func HandleCron(w http.ResponseWriter, r *http.Request) {
 	// ---------------------------------------------------------------------
 	// STEP 2: purge users whose purchased resource is genuinely exhausted.
 	//
-	// All rules share two guards:
-	//   - NEVER touch a user with an open session (acctstoptime IS NULL)
-	//   - wait disconnectGraceSeconds after the last session stopped, so a
-	//     brief disconnect followed by reconnect is not purged.
+	// Rule 1 and Rule 2 now sum only sessions at/after Purchase-Time so old
+	// sessions from previous purchases don't count against a fresh purchase.
 	// ---------------------------------------------------------------------
 	query := `
 		DELETE rc, rr
 		FROM radcheck rc
 		JOIN radreply rr ON rc.username = rr.username
 		WHERE (
-			-- Rule 1: time budget truly exhausted (SUM of ALL session times
-			-- reaches Session-Timeout). Disconnecting no longer deletes.
+			-- Rule 1: time budget truly exhausted (sum of sessions since
+			-- purchase reaches Session-Timeout).
 			(
 				rr.attribute = 'Session-Timeout'
 				AND EXISTS (
 					SELECT 1 FROM radacct ra
 					WHERE ra.username = rc.username
+					  AND ra.acctstarttime >= COALESCE(
+							(SELECT CAST(value AS UNSIGNED) FROM radcheck
+							 WHERE username = rc.username AND attribute = 'Purchase-Time'),
+							0
+						  )
 					HAVING IFNULL(SUM(ra.acctsessiontime), 0) >= CAST(rr.value AS UNSIGNED)
 				)
 				AND NOT EXISTS (
@@ -124,13 +136,18 @@ func HandleCron(w http.ResponseWriter, r *http.Request) {
 
 			OR
 
-			-- Rule 1b: purchase window passed (user connected at least once,
-			-- but latest session start + plan duration is long past).
+			-- Rule 1b: purchase window passed (sessions since purchase,
+			-- latest start + plan duration long past).
 			(
 				rr.attribute = 'Session-Timeout'
 				AND EXISTS (
 					SELECT 1 FROM radacct ra
 					WHERE ra.username = rc.username
+					  AND ra.acctstarttime >= COALESCE(
+							(SELECT CAST(value AS UNSIGNED) FROM radcheck
+							 WHERE username = rc.username AND attribute = 'Purchase-Time'),
+							0
+						  )
 					HAVING MAX(ra.acctstarttime) IS NOT NULL
 						AND (MAX(ra.acctstarttime) + CAST(rr.value AS UNSIGNED)) < (UNIX_TIMESTAMP() - 300)
 				)
@@ -142,15 +159,18 @@ func HandleCron(w http.ResponseWriter, r *http.Request) {
 
 			OR
 
-			-- Rule 2: DATA budget truly exhausted (sum of all octets across
-			-- all sessions reaches Mikrotik-Total-Limit), regardless of the
-			-- termination cause MikroTik reported. Leftover data after a
-			-- time-cap cutoff is preserved until the window rule removes it.
+			-- Rule 2: DATA budget truly exhausted (octets since purchase
+			-- reach Mikrotik-Total-Limit).
 			(
 				rr.attribute = 'Mikrotik-Total-Limit'
 				AND EXISTS (
 					SELECT 1 FROM radacct ra
 					WHERE ra.username = rc.username
+					  AND ra.acctstarttime >= COALESCE(
+							(SELECT CAST(value AS UNSIGNED) FROM radcheck
+							 WHERE username = rc.username AND attribute = 'Purchase-Time'),
+							0
+						  )
 					HAVING IFNULL(SUM(ra.acctinputoctets + ra.acctoutputoctets), 0) >= CAST(rr.value AS UNSIGNED)
 				)
 				AND NOT EXISTS (

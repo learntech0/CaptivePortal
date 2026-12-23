@@ -189,16 +189,28 @@ func GetRemainingTime(mac string) int {
 	username := strings.ToUpper(mac)
 
 	var totalTimeoutStr string
-	err := radiusDB.QueryRow("SELECT value FROM radreply WHERE username = ? AND attribute = 'Session-Timeout'", username).Scan(&totalTimeoutStr)
+	err := radiusDB.QueryRow(
+		"SELECT value FROM radreply WHERE username = ? AND attribute = 'Session-Timeout'",
+		username,
+	).Scan(&totalTimeoutStr)
 	if err != nil {
 		return 0 // User not found (already deleted)
 	}
 	totalTimeout, _ := strconv.Atoi(totalTimeoutStr)
 
-	// Subtract ALL time ever used across every session (disconnecting and
-	// reconnecting must not reset the budget).
+	// Sum time used only from sessions that started at/after Purchase-Time.
+	// Fallback: if no Purchase-Time row exists (legacy purchase), sum all.
 	var usedSeconds int
-	err = radiusDB.QueryRow("SELECT IFNULL(SUM(acctsessiontime), 0) FROM radacct WHERE username = ?", username).Scan(&usedSeconds)
+	err = radiusDB.QueryRow(`
+		SELECT IFNULL(SUM(ra.acctsessiontime), 0)
+		FROM radacct ra
+		WHERE ra.username = ?
+		  AND ra.acctstarttime >= COALESCE(
+				(SELECT CAST(value AS UNSIGNED) FROM radcheck
+				 WHERE username = ? AND attribute = 'Purchase-Time'),
+				0
+			  )
+	`, username, username).Scan(&usedSeconds)
 	if err != nil {
 		usedSeconds = 0
 	}
@@ -206,7 +218,6 @@ func GetRemainingTime(mac string) int {
 	remaining := totalTimeout - usedSeconds
 
 	if remaining <= 0 {
-		// TIME IS UP! Delete the user so MikroTik cannot re-authenticate them.
 		radiusDB.Exec("DELETE FROM radcheck WHERE username = ?", username)
 		radiusDB.Exec("DELETE FROM radreply WHERE username = ?", username)
 		return 0
