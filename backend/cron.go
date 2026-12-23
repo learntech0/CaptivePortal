@@ -108,24 +108,15 @@ func HandleCron(w http.ResponseWriter, r *http.Request) {
 		FROM radcheck rc
 		JOIN radreply rr ON rc.username = rr.username
 		WHERE (
-			-- Rule 1: time budget truly exhausted (sum of sessions since
-			-- purchase reaches Session-Timeout).
+			-- Rule 1: time budget exhausted
 			(
 				rr.attribute = 'Session-Timeout'
 				AND EXISTS (
 					SELECT 1 FROM radacct ra
 					WHERE ra.username = rc.username
-					  AND ra.acctstarttime >= COALESCE(
-							(SELECT CAST(value AS UNSIGNED) FROM radcheck
-							 WHERE username = rc.username AND attribute = 'Purchase-Time'),
-							0
-						  )
 					HAVING IFNULL(SUM(ra.acctsessiontime), 0) >= CAST(rr.value AS UNSIGNED)
 				)
-				AND NOT EXISTS (
-					SELECT 1 FROM radacct ra
-					WHERE ra.username = rc.username AND ra.acctstoptime IS NULL
-				)
+				AND NOT EXISTS (SELECT 1 FROM radacct ra WHERE ra.username = rc.username AND ra.acctstoptime IS NULL)
 				AND EXISTS (
 					SELECT 1 FROM radacct ra
 					WHERE ra.username = rc.username
@@ -133,50 +124,16 @@ func HandleCron(w http.ResponseWriter, r *http.Request) {
 						AND MAX(ra.acctstoptime) < (UNIX_TIMESTAMP() - 300)
 				)
 			)
-
 			OR
-
-			-- Rule 1b: purchase window passed (sessions since purchase,
-			-- latest start + plan duration long past).
-			(
-				rr.attribute = 'Session-Timeout'
-				AND EXISTS (
-					SELECT 1 FROM radacct ra
-					WHERE ra.username = rc.username
-					  AND ra.acctstarttime >= COALESCE(
-							(SELECT CAST(value AS UNSIGNED) FROM radcheck
-							 WHERE username = rc.username AND attribute = 'Purchase-Time'),
-							0
-						  )
-					HAVING MAX(ra.acctstarttime) IS NOT NULL
-						AND (MAX(ra.acctstarttime) + CAST(rr.value AS UNSIGNED)) < (UNIX_TIMESTAMP() - 300)
-				)
-				AND NOT EXISTS (
-					SELECT 1 FROM radacct ra
-					WHERE ra.username = rc.username AND ra.acctstoptime IS NULL
-				)
-			)
-
-			OR
-
-			-- Rule 2: DATA budget truly exhausted (octets since purchase
-			-- reach Mikrotik-Total-Limit).
+			-- Rule 2: data budget exhausted
 			(
 				rr.attribute = 'Mikrotik-Total-Limit'
 				AND EXISTS (
 					SELECT 1 FROM radacct ra
 					WHERE ra.username = rc.username
-					  AND ra.acctstarttime >= COALESCE(
-							(SELECT CAST(value AS UNSIGNED) FROM radcheck
-							 WHERE username = rc.username AND attribute = 'Purchase-Time'),
-							0
-						  )
 					HAVING IFNULL(SUM(ra.acctinputoctets + ra.acctoutputoctets), 0) >= CAST(rr.value AS UNSIGNED)
 				)
-				AND NOT EXISTS (
-					SELECT 1 FROM radacct ra
-					WHERE ra.username = rc.username AND ra.acctstoptime IS NULL
-				)
+				AND NOT EXISTS (SELECT 1 FROM radacct ra WHERE ra.username = rc.username AND ra.acctstoptime IS NULL)
 				AND EXISTS (
 					SELECT 1 FROM radacct ra
 					WHERE ra.username = rc.username
@@ -184,10 +141,8 @@ func HandleCron(w http.ResponseWriter, r *http.Request) {
 						AND MAX(ra.acctstoptime) < (UNIX_TIMESTAMP() - 300)
 				)
 			)
-
 			OR
-
-			-- Rule 3: Unlimited+ (active time only) - ended by limit kick.
+			-- Rule 3: Unlimited+ uptime
 			(
 				rr.attribute = 'Mikrotik-Total-Limit-Uptime'
 				AND EXISTS (
@@ -197,10 +152,7 @@ func HandleCron(w http.ResponseWriter, r *http.Request) {
 					AND ra.acctterminatecause = 'Session-Timeout'
 					AND ra.acctstoptime < (UNIX_TIMESTAMP() - 300)
 				)
-				AND NOT EXISTS (
-					SELECT 1 FROM radacct ra
-					WHERE ra.username = rc.username AND ra.acctstoptime IS NULL
-				)
+				AND NOT EXISTS (SELECT 1 FROM radacct ra WHERE ra.username = rc.username AND ra.acctstoptime IS NULL)
 			)
 		);
 	`
