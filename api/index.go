@@ -22,7 +22,7 @@ func Handler(w http.ResponseWriter, r *http.Request) {
 	case "voucher":
 		backend.HandleVoucher(w, r)
 	case "devices":
-		backend.HandleDevices(w, r) // For the TV MAC picker
+		backend.HandleDevices(w, r)
 	case "admin/plans":
     	backend.HandleAdminPlans(w, r)
 	case "admin/vouchers":
