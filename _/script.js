@@ -15,7 +15,15 @@
         return `${loginBase}${sep}username=${encodeURIComponent(clientMac)}&password=${encodeURIComponent(clientMac)}`;
     }
 
+    const LOGIN_GUARD_KEY = `loginAttempt:${clientMac}`;
+
+    function canAutoLogin() {
+        const last = Number(sessionStorage.getItem(LOGIN_GUARD_KEY) || 0);
+        return Date.now() - last > 120000; // 2 min cooldown
+    }
+
     function forceHotspotLogin(delayMs = 1500) {
+        sessionStorage.setItem(LOGIN_GUARD_KEY, String(Date.now()));
         setTimeout(() => {
             window.location.href = buildLoginUrl();
         }, delayMs);
@@ -57,8 +65,13 @@
                 showStatus(`✅ You are online${data.minutes_left ? ' — ' + data.minutes_left + ' min left' : ''}.`, 'success');
                 document.querySelectorAll('button[onclick^="promptPay"]').forEach(b => b.disabled = true);
             } else if (data.status === 'paid_offline' && data.can_login) {
-                showStatus(`💡 Package ready — connecting you now...`, 'success', true);
-                forceHotspotLogin(1200);
+                const modalOpen = Boolean(document.querySelector('.modal.active'));
+                if (!modalOpen && canAutoLogin()) {
+                    showStatus('💡 Package ready — connecting you now...', 'success', true);
+                    forceHotspotLogin(1200);
+                } else {
+                    showStatus('💡 Package found for this MAC, but auto-login did not complete.', 'success', true);
+                }
             }
         } catch (e) { /* ignore */ }
     }
