@@ -4,7 +4,6 @@ import (
 	"crypto/subtle"
 	"net"
 	"regexp"
-	"strconv"
 	"strings"
 )
 
@@ -41,43 +40,4 @@ func constantTimeEqual(a, b string) bool {
 		return false
 	}
 	return subtle.ConstantTimeCompare([]byte(a), []byte(b)) == 1
-}
-
-// HasRemainingData returns true if the user has a Mikrotik-Total-Limit row
-// and their cumulative usage since Purchase-Time is still below it.
-func HasRemainingData(mac string) bool {
-	InitRadiusDB()
-	username := strings.ToUpper(mac)
-
-	var limitStr string
-	err := radiusDB.QueryRow(
-		"SELECT value FROM radreply WHERE username = ? AND attribute = 'Mikrotik-Total-Limit'",
-		username,
-	).Scan(&limitStr)
-	if err != nil {
-		return false
-	}
-	limitBytes, err := strconv.ParseInt(limitStr, 10, 64)
-	if err != nil || limitBytes <= 0 {
-		return false
-	}
-
-	var usedBytes int64
-	radiusDB.QueryRow(`
-		SELECT IFNULL(SUM(ra.acctinputoctets + ra.acctoutputoctets), 0)
-		FROM radacct ra
-		WHERE ra.username = ?
-		  AND ra.acctstarttime >= COALESCE(
-				(SELECT CAST(value AS UNSIGNED) FROM radcheck
-				 WHERE username = ? AND attribute = 'Purchase-Time'),
-				0
-			  )
-	`, username, username).Scan(&usedBytes)
-
-	if usedBytes >= limitBytes {
-		radiusDB.Exec("DELETE FROM radcheck WHERE username = ?", username)
-		radiusDB.Exec("DELETE FROM radreply WHERE username = ?", username)
-		return false
-	}
-	return true
 }

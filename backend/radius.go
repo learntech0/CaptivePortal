@@ -70,71 +70,71 @@ func GrantAccess(mac string, phone string, amount float64, description string) e
 	switch description {
 	// --- DATA PLANS (30Mbps) ---
 	case "200MB 1 Hr":
-		speed = "30M/30M"
+		speed = "10M/30M"
 		limitBytes = "200000000"
 		sessionTimeout = "3600"
 	case "500MB 3 Hrs":
-		speed = "30M/30M"
+		speed = "10M/30M"
 		limitBytes = "500000000"
 		sessionTimeout = "10800"
 	case "1Gb 8 Hrs":
-		speed = "30M/30M"
+		speed = "10M/30M"
 		limitBytes = "1000000000"
 		sessionTimeout = "28800"
 	case "2Gb 1 Day":
-		speed = "30M/30M"
+		speed = "10M/30M"
 		limitBytes = "2000000000"
 		sessionTimeout = "86400"
 	case "5Gb 3 Days":
-		speed = "30M/30M"
+		speed = "10M/30M"
 		limitBytes = "5000000000"
 		sessionTimeout = "259200"
 
 	// --- DATA+ PLANS (30Mbps, Data + Long Time) ---
 	case "200MB 1 Day":
-		speed = "30M/30M"
+		speed = "10M/30M"
 		limitBytes = "200000000"
 		sessionTimeout = "86400"
 	case "450MB 3 Days":
-		speed = "30M/30M"
+		speed = "10M/30M"
 		limitBytes = "450000000"
 		sessionTimeout = "259200"
 	case "1Gb 1 Week":
-		speed = "30M/30M"
+		speed = "10M/30M"
 		limitBytes = "1000000000"
 		sessionTimeout = "604800"
 	case "2Gb 2 Weeks":
-		speed = "30M/30M"
+		speed = "10M/30M"
 		limitBytes = "2000000000"
 		sessionTimeout = "1209600"
 	case "3Gb 1 Month":
-		speed = "30M/30M"
+		speed = "10M/30M"
 		limitBytes = "3000000000"
 		sessionTimeout = "2592000"
 
 	// --- UNLIMITED+ PLANS (Active Time only, 10Mbps) ---
 	case "10 Active Mins":
-		speed = "10M/10M"
-		limitUptime = "00:10:00"
+		speed = "5M/10M"
+		limitUptime = "600"
 	case "25 Active Mins":
-		speed = "10M/10M"
-		limitUptime = "00:25:00"
+		speed = "5M/10M"
+		limitUptime = "1500"
 	case "1 Active Hour":
-		speed = "10M/10M"
-		limitUptime = "01:00:00"
+		speed = "5M/10M"
+		limitUptime = "3600"
 	case "3 Active Hours":
-		speed = "10M/10M"
-		limitUptime = "03:00:00"
+		speed = "5M/10M"
+		limitUptime = "10800"
 	case "12 Active Hours":
-		speed = "10M/10M"
-		limitUptime = "12:00:00"
+		speed = "5M/10M"
+		limitUptime = "43200"
 	case "24 Active Hours":
-		speed = "10M/10M"
-		limitUptime = "1d"
+		speed = "5M/10M"
+		limitUptime = "86400"
 
 	// --- UNLIMITED PLANS (Standard Time, 10Mbps) ---
 	default:
-		speed = "10M/10M"
+		speed = "5M/10M"
 		if strings.Contains(description, "10 Mins") {
 			sessionTimeout = "600"
 		}
@@ -224,6 +224,45 @@ func GetRemainingTime(mac string) int {
 	}
 
 	return remaining
+}
+
+// HasRemainingData returns true if the user has a Mikrotik-Total-Limit row
+// and their cumulative usage since Purchase-Time is still below it.
+func HasRemainingData(mac string) bool {
+	InitRadiusDB()
+	username := strings.ToUpper(mac)
+
+	var limitStr string
+	err := radiusDB.QueryRow(
+		"SELECT value FROM radreply WHERE username = ? AND attribute = 'Mikrotik-Total-Limit'",
+		username,
+	).Scan(&limitStr)
+	if err != nil {
+		return false
+	}
+	limitBytes, err := strconv.ParseInt(limitStr, 10, 64)
+	if err != nil || limitBytes <= 0 {
+		return false
+	}
+
+	var usedBytes int64
+	radiusDB.QueryRow(`
+		SELECT IFNULL(SUM(ra.acctinputoctets + ra.acctoutputoctets), 0)
+		FROM radacct ra
+		WHERE ra.username = ?
+		  AND ra.acctstarttime >= COALESCE(
+				(SELECT CAST(value AS UNSIGNED) FROM radcheck
+				 WHERE username = ? AND attribute = 'Purchase-Time'),
+				0
+			  )
+	`, username, username).Scan(&usedBytes)
+
+	if usedBytes >= limitBytes {
+		radiusDB.Exec("DELETE FROM radcheck WHERE username = ?", username)
+		radiusDB.Exec("DELETE FROM radreply WHERE username = ?", username)
+		return false
+	}
+	return true
 }
 
 // IsCapacityReached checks the manual limit based on the day of the week
