@@ -39,7 +39,7 @@ func HandleCron(w http.ResponseWriter, r *http.Request) {
 		SET acctstoptime = UNIX_TIMESTAMP(),
 		    acctterminatecause = 'Stale-Session'
 		WHERE acctstoptime IS NULL
-		  AND acctupdatetime < (UNIX_TIMESTAMP() - 600)
+		  AND acctupdatetime < (UNIX_TIMESTAMP() - 300)
 	`); err != nil {
 		logf("cron: stale session sweep failed err=%v", err)
 	}
@@ -176,19 +176,32 @@ func HandleCron(w http.ResponseWriter, r *http.Request) {
 
 			OR
 
-			-- Rule 3: Unlimited+ (active time only) - ended by limit kick.
+			-- Rule 3: Unlimited+ (active time only) - ended by limit kick OR
+			-- offline after cumulative session time reaches the uptime cap.
 			(
 				rr.attribute = 'Mikrotik-Total-Limit-Uptime'
-				AND EXISTS (
-					SELECT 1 FROM radacct ra
-					WHERE ra.username = rc.username
-					AND ra.acctstoptime IS NOT NULL
-					AND ra.acctterminatecause = 'Session-Timeout'
-					AND ra.acctstoptime < (UNIX_TIMESTAMP() - 300)
-				)
 				AND NOT EXISTS (
 					SELECT 1 FROM radacct ra
 					WHERE ra.username = rc.username AND ra.acctstoptime IS NULL
+				)
+				AND (
+					EXISTS (
+						SELECT 1 FROM radacct ra
+						WHERE ra.username = rc.username
+						  AND ra.acctstoptime IS NOT NULL
+						  AND ra.acctterminatecause IN ('Session-Timeout', 'Idle-Timeout')
+						  AND ra.acctstoptime < (UNIX_TIMESTAMP() - 300)
+					)
+					OR EXISTS (
+						SELECT 1 FROM radacct ra
+						WHERE ra.username = rc.username
+						  AND ra.acctstarttime >= COALESCE(
+								(SELECT CAST(value AS UNSIGNED) FROM radcheck rcp
+								 WHERE rcp.username = rc.username AND rcp.attribute = 'Purchase-Time'),
+								0
+							  )
+						HAVING IFNULL(SUM(ra.acctsessiontime), 0) >= 86400
+					)
 				)
 			)
 		)

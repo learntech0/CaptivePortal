@@ -8,11 +8,11 @@ import (
 	"strings"
 )
 
-// HandleStatus reports whether the device currently has an authenticated
-// session, and how much credit (time or data) is left.
-//
-// Single round-trip query per poll: the portal calls this every 3 seconds,
-// so 7 queries per call adds up quickly at scale.
+func purgeUserRadius(username string) {
+	radiusDB.Exec("DELETE FROM radcheck WHERE username = ?", username)
+	radiusDB.Exec("DELETE FROM radreply WHERE username = ?", username)
+}
+
 func HandleStatus(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	mac := normalizeMAC(r.URL.Query().Get("mac"))
@@ -28,9 +28,11 @@ func HandleStatus(w http.ResponseWriter, r *http.Request) {
 		hasTimeout   bool
 		timeoutStr   string
 		hasData      bool
+		dataLimitStr string
 		hasUptime    bool
 		liveSessions int
 		usedSeconds  int64
+		usedBytes    int64
 	)
 
 	err := radiusDB.QueryRow(`
@@ -38,6 +40,7 @@ func HandleStatus(w http.ResponseWriter, r *http.Request) {
 			EXISTS(SELECT 1 FROM radreply WHERE username = ? AND attribute = 'Session-Timeout'),
 			IFNULL((SELECT value FROM radreply WHERE username = ? AND attribute = 'Session-Timeout' LIMIT 1), ''),
 			EXISTS(SELECT 1 FROM radreply WHERE username = ? AND attribute = 'Mikrotik-Total-Limit'),
+			IFNULL((SELECT value FROM radreply WHERE username = ? AND attribute = 'Mikrotik-Total-Limit' LIMIT 1), ''),
 			EXISTS(SELECT 1 FROM radreply WHERE username = ? AND attribute = 'Mikrotik-Total-Limit-Uptime'),
 			(SELECT COUNT(*) FROM radacct WHERE username = ? AND acctstoptime IS NULL),
 			IFNULL((
@@ -49,10 +52,20 @@ func HandleStatus(w http.ResponseWriter, r *http.Request) {
 						 WHERE username = ? AND attribute = 'Purchase-Time'),
 						0
 					  )
+			), 0),
+			IFNULL((
+				SELECT SUM(ra.acctinputoctets + ra.acctoutputoctets)
+				FROM radacct ra
+				WHERE ra.username = ?
+				  AND ra.acctstarttime >= COALESCE(
+						(SELECT CAST(value AS UNSIGNED) FROM radcheck
+						 WHERE username = ? AND attribute = 'Purchase-Time'),
+						0
+					  )
 			), 0)
 	`,
-		username, username, username, username, username, username, username,
-	).Scan(&hasTimeout, &timeoutStr, &hasData, &hasUptime, &liveSessions, &usedSeconds)
+		username, username, username, username, username, username, username, username, username, username,
+	).Scan(&hasTimeout, &timeoutStr, &hasData, &dataLimitStr, &hasUptime, &liveSessions, &usedSeconds, &usedBytes)
 
 	if err != nil {
 		if err == sql.ErrNoRows {
@@ -69,49 +82,58 @@ func HandleStatus(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	resp := map[string]interface{}{}
-	remaining := 0
-	hasTimeCredit := false
+	timeExhausted := false
+	remainingSec := 0
 	if hasTimeout && timeoutStr != "" {
 		total, _ := strconv.Atoi(timeoutStr)
-		remaining = total - int(usedSeconds)
-		if remaining < 0 {
-			remaining = 0
+		remainingSec = total - int(usedSeconds)
+		if remainingSec <= 0 {
+			remainingSec = 0
+			timeExhausted = true
 		}
-		hasTimeCredit = remaining > 0
 	}
 
+	dataExhausted := false
+	remainingBytes := int64(0)
+	if hasData && dataLimitStr != "" {
+		totalB, _ := strconv.ParseInt(dataLimitStr, 10, 64)
+		remainingBytes = totalB - usedBytes
+		if remainingBytes <= 0 {
+			remainingBytes = 0
+			dataExhausted = true
+		}
+	}
+
+	// Hard purge if either time or data limit is genuinely exhausted
+	if timeExhausted || dataExhausted {
+		purgeUserRadius(username)
+		json.NewEncoder(w).Encode(map[string]interface{}{"status": "inactive", "can_login": false})
+		return
+	}
+
+	resp := map[string]interface{}{}
 	if liveSessions > 0 {
 		resp["status"] = "active"
 		resp["can_login"] = true
-		if hasTimeout && timeoutStr != "" {
-			resp["minutes_left"] = remaining / 60
-			if remaining <= 0 {
-				radiusDB.Exec("DELETE FROM radcheck WHERE username = ?", username)
-				radiusDB.Exec("DELETE FROM radreply WHERE username = ?", username)
-				resp["status"] = "inactive"
-				resp["can_login"] = false
-			}
-		}
 	} else {
-		canLogin := hasTimeCredit || hasData || hasUptime
 		resp["status"] = "paid_offline"
-		resp["can_login"] = canLogin
-		if hasTimeout && timeoutStr != "" {
-			resp["minutes_left"] = remaining / 60
-		}
-		if hasData {
-			resp["data_package"] = true
-		}
-		if hasUptime {
-			resp["active_time_package"] = true
-		}
+		resp["can_login"] = true
+	}
+
+	if hasTimeout && timeoutStr != "" {
+		resp["minutes_left"] = remainingSec / 60
+	}
+	if hasData {
+		resp["data_package"] = true
+		resp["mb_left"] = remainingBytes / 1000000
+	}
+	if hasUptime {
+		resp["active_time_package"] = true
 	}
 
 	json.NewEncoder(w).Encode(resp)
 }
 
-// HandleReconnect allows users to regain access using their phone number
 func HandleReconnect(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	var req ReconnectRequest
@@ -139,11 +161,22 @@ func HandleReconnect(w http.ResponseWriter, r *http.Request) {
 
 	var savedPhone string
 	radiusDB.QueryRow("SELECT value FROM radcheck WHERE username = ? AND attribute = 'User-Phone'", username).Scan(&savedPhone)
-
 	if savedPhone != "" && savedPhone != formatKenyanPhone(req.Phone) {
 		w.WriteHeader(http.StatusUnauthorized)
 		json.NewEncoder(w).Encode(map[string]string{"message": "Phone number does not match the one used to pay."})
 		return
+	}
+
+	// Refuse reconnect if time or data quota is already exhausted
+	if GetRemainingTime(username) <= 0 && !HasRemainingData(username) {
+		var hasUptime bool
+		radiusDB.QueryRow("SELECT EXISTS(SELECT 1 FROM radreply WHERE username = ? AND attribute = 'Mikrotik-Total-Limit-Uptime')", username).Scan(&hasUptime)
+		if !hasUptime {
+			purgeUserRadius(username)
+			w.WriteHeader(http.StatusUnauthorized)
+			json.NewEncoder(w).Encode(map[string]string{"message": "Your package has expired. Please buy a new one."})
+			return
+		}
 	}
 
 	json.NewEncoder(w).Encode(map[string]interface{}{"status": "success"})
