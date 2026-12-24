@@ -195,7 +195,7 @@ func HandleGenerateVouchers(w http.ResponseWriter, r *http.Request) {
 	}
 
 	secret := os.Getenv("ADMIN_SECRET")
-	if secret == "" || r.Header.Get("X-Admin-Secret") != secret {
+	if secret == "" || !constantTimeEqual(r.Header.Get("X-Admin-Secret"), secret) {
 		w.WriteHeader(http.StatusForbidden)
 		return
 	}

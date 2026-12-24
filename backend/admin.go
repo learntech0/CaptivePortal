@@ -18,7 +18,7 @@ import (
 func adminAuth(w http.ResponseWriter, r *http.Request) bool {
 	w.Header().Set("Content-Type", "application/json")
 	secret := os.Getenv("ADMIN_SECRET")
-	if secret == "" || r.Header.Get("X-Admin-Secret") != secret {
+	if secret == "" || !constantTimeEqual(r.Header.Get("X-Admin-Secret"), secret) {
 		w.WriteHeader(http.StatusForbidden)
 		json.NewEncoder(w).Encode(map[string]string{"error": "forbidden"})
 		return false
@@ -414,11 +414,11 @@ func HandleAdminKick(w http.ResponseWriter, r *http.Request) {
 	// Best-effort live disconnect via the helper -> MikroTik REST
 	helper := strings.TrimSuffix(os.Getenv("DEVICE_HELPER_URL"), "/devices")
 	if helper != "" && os.Getenv("DEVICE_HELPER_SECRET") != "" {
-		if req, err := http.NewRequest("POST",
+		if discReq, err := http.NewRequest("POST",
 			helper+"/disconnect?router="+url.QueryEscape(req.Router)+"&mac="+url.QueryEscape(username), nil); err == nil {
-			req.Header.Set("X-Helper-Secret", os.Getenv("DEVICE_HELPER_SECRET"))
+			discReq.Header.Set("X-Helper-Secret", os.Getenv("DEVICE_HELPER_SECRET"))
 			client := &http.Client{Timeout: 6 * time.Second}
-			if resp, err := client.Do(req); err == nil {
+			if resp, err := client.Do(discReq); err == nil {
 				resp.Body.Close()
 			} else {
 				logf("admin: helper disconnect failed mac=%s err=%v", mac, err)

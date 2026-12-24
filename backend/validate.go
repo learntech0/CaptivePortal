@@ -1,6 +1,7 @@
 package backend
 
 import (
+	"crypto/subtle"
 	"net"
 	"regexp"
 	"strings"
@@ -32,4 +33,11 @@ func normalizeMAC(s string) string {
     }
     clean = strings.ToUpper(clean)
     return clean[0:2] + ":" + clean[2:4] + ":" + clean[4:6] + ":" + clean[6:8] + ":" + clean[8:10] + ":" + clean[10:12]
+}
+
+func constantTimeEqual(a, b string) bool {
+	if a == "" || len(a) != len(b) {
+		return false
+	}
+	return subtle.ConstantTimeCompare([]byte(a), []byte(b)) == 1
 }

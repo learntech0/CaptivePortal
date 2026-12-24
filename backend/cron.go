@@ -18,7 +18,7 @@ const defaultFirstConnectWindow = 86400 // 24 hours
 func HandleCron(w http.ResponseWriter, r *http.Request) {
 	// Security check: Only allow the VPS to trigger this
 	secret := os.Getenv("CRON_SECRET")
-	if secret == "" || r.Header.Get("X-Cron-Secret") != secret {
+	if secret == "" || !constantTimeEqual(r.Header.Get("X-Cron-Secret"), secret) {
 		w.WriteHeader(http.StatusForbidden)
 		return
 	}

@@ -15,10 +15,11 @@
 //	ROUTER_MAP     comma-separated: LOCAL_IP=BASE_URL|USER|PASS
 //	               e.g. "192.168.88.1=http://10.99.0.2/rest|portalreader|PASS"
 //	               (LOCAL_IP is the router_ip the portal sends = site key)
-package backend
+package main
 
 import (
 	"bytes"
+	"crypto/subtle"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -67,7 +68,7 @@ func main() {
 	// POST /disconnect?router=<site key>&mac=<AA:BB:...> — drop live hotspot
 	// sessions for the MAC (used by the admin dashboard "kick").
 	http.HandleFunc("/disconnect", func(w http.ResponseWriter, r *http.Request) {
-		if r.Header.Get("X-Helper-Secret") != secret {
+		if !constantTimeEqual(r.Header.Get("X-Helper-Secret"), secret) {
 			http.Error(w, `{"error":"forbidden"}`, http.StatusForbidden)
 			return
 		}
@@ -125,7 +126,7 @@ func main() {
 	})
 
 	http.HandleFunc("/devices", func(w http.ResponseWriter, r *http.Request) {
-		if r.Header.Get("X-Helper-Secret") != secret {
+		if !constantTimeEqual(r.Header.Get("X-Helper-Secret"), secret) {
 			http.Error(w, `{"error":"forbidden"}`, http.StatusForbidden)
 			return
 		}
@@ -157,4 +158,11 @@ func main() {
 
 	// Localhost only — Caddy fronts it with TLS.
 	log.Fatal(http.ListenAndServe("127.0.0.1:9443", nil))
+}
+
+func constantTimeEqual(a, b string) bool {
+	if a == "" || len(a) != len(b) {
+		return false
+	}
+	return subtle.ConstantTimeCompare([]byte(a), []byte(b)) == 1
 }

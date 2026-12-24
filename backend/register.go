@@ -68,9 +68,17 @@ func HandleRegister(w http.ResponseWriter, r *http.Request) {
 	}
 
 	req.Mac = normalizeMAC(req.Mac)
+	req.Description = strings.TrimSpace(req.Description)
 	if !isValidPhone(req.Phone) || !isValidMAC(req.Mac) || !isValidRouterIP(req.RouterIp) {
 		w.WriteHeader(http.StatusBadRequest)
 		json.NewEncoder(w).Encode(map[string]string{"error": "Invalid data provided"})
+		return
+	}
+
+	authoritativeAmount := PlanAmount(req.Description)
+	if req.Description == "" || !voucherPlans[req.Description] || authoritativeAmount <= 0 {
+		w.WriteHeader(http.StatusBadRequest)
+		json.NewEncoder(w).Encode(map[string]string{"error": "Invalid or unknown package."})
 		return
 	}
 
@@ -86,7 +94,7 @@ func HandleRegister(w http.ResponseWriter, r *http.Request) {
 	normalizedMac := strings.ToUpper(req.Mac)
 
 	InitRedis()
-	dedupKey := fmt.Sprintf("register:%s:%v:%d", normalizedMac, req.Amount, time.Now().Unix()/60)
+	dedupKey := fmt.Sprintf("register:%s:%v:%d", normalizedMac, authoritativeAmount, time.Now().Unix()/60)
 	wasSet, _ := rdb.SetNX(ctx, dedupKey, "1", 60*time.Second).Result()
 	if !wasSet {
 		w.WriteHeader(http.StatusTooManyRequests)
@@ -94,17 +102,8 @@ func HandleRegister(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if req.Description == "" {
-		rdb.Del(ctx, dedupKey)
-		w.WriteHeader(http.StatusBadRequest)
-		json.NewEncoder(w).Encode(map[string]string{"error": "Package description is required."})
-		return
-	}
+	accountRef := strings.ReplaceAll(normalizedMac, ":", "")
 
-	// accountRef can just be the MAC and a short string
-	accountRef := fmt.Sprintf("%s|%s", strings.ReplaceAll(normalizedMac, ":", ""), req.Description)
-
-	// Fail loud if env missing
 	consumerKey := getEnvOrFail("MPESA_CONSUMER_KEY")
 	consumerSecret := getEnvOrFail("MPESA_CONSUMER_SECRET")
 	authURL := getEnvOrFail("MPESA_AUTH_URL")
@@ -114,13 +113,11 @@ func HandleRegister(w http.ResponseWriter, r *http.Request) {
 	tillNumber := getEnvOrFail("MPESA_BUSINESS_TILL_NUMBER")
 	passkey := getEnvOrFail("MPESA_PASSKEY")
 
-	// Request budget: 18s total, well under Vercel limits
 	ctxReq, cancel := context.WithTimeout(r.Context(), 18*time.Second)
 	defer cancel()
 
 	client := &http.Client{Timeout: 8 * time.Second}
 
-	// --- 1. Access token ---
 	authCredentials := base64.StdEncoding.EncodeToString([]byte(consumerKey + ":" + consumerSecret))
 	tokenReq, _ := http.NewRequestWithContext(ctxReq, "GET", authURL, nil)
 	tokenReq.Header.Set("Authorization", "Basic "+authCredentials)
@@ -142,19 +139,17 @@ func HandleRegister(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// --- 2. STK push ---
-	// Password must be generated using the Store/Head Office ShortCode
 	timestamp := time.Now().Format("20060102150405")
 	password := base64.StdEncoding.EncodeToString([]byte(storeCode + passkey + timestamp))
 
 	stkPayload := map[string]interface{}{
-		"BusinessShortCode": storeCode, // Store Number
+		"BusinessShortCode": storeCode,
 		"Password":          password,
 		"Timestamp":         timestamp,
-		"TransactionType":   "CustomerBuyGoodsOnline", // Buy Goods Till type
-		"Amount":            req.Amount,
-		"PartyA":            formattedPhone, // Customer phone (2547...)
-		"PartyB":            tillNumber,     // Till Number
+		"TransactionType":   "CustomerBuyGoodsOnline",
+		"Amount":            authoritativeAmount,
+		"PartyA":            formattedPhone,
+		"PartyB":            tillNumber,
 		"PhoneNumber":       formattedPhone,
 		"CallBackURL":       callbackURL,
 		"AccountReference":  accountRef,
@@ -168,7 +163,7 @@ func HandleRegister(w http.ResponseWriter, r *http.Request) {
 
 	stkRes, err := client.Do(stkReq)
 	if err != nil {
-		logf("register: stk push failed mac=%s amount=%v: %v", normalizedMac, req.Amount, err)
+		logf("register: stk push failed mac=%s amount=%v: %v", normalizedMac, authoritativeAmount, err)
 		w.WriteHeader(http.StatusInternalServerError)
 		json.NewEncoder(w).Encode(map[string]string{"error": "Failed to invoke target transaction execution"})
 		return
@@ -186,7 +181,7 @@ func HandleRegister(w http.ResponseWriter, r *http.Request) {
 	logf(
 		"register: stk pushed mac=%s amount=%v description=%s status=%d response=%s",
 		normalizedMac,
-		req.Amount,
+		authoritativeAmount,
 		req.Description,
 		stkRes.StatusCode,
 		string(rawStkBody),
@@ -209,12 +204,11 @@ func HandleRegister(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Store pending session by CheckoutRequestID since Buy Goods callbacks often omit AccountReference
 	session := PendingStkSession{
 		Mac:         normalizedMac,
-		Phone:       formattedPhone, // From formatKenyanPhone(req.Phone)
-		Amount:      req.Amount,
-		Description: req.Description, // From the frontend
+		Phone:       formattedPhone,
+		Amount:      authoritativeAmount,
+		Description: req.Description,
 	}
 	sessionBytes, _ := json.Marshal(session)
 	stkKey := "stk:" + stkResp.CheckoutRequestID

@@ -276,7 +276,7 @@
                 class="w-full px-4 py-2 mb-3 rounded bg-slate-900 border border-slate-700 font-mono uppercase">
 
             <!-- Device List -->
-            <div id="tv-device-section" class="hidden">
+            <div id="tv-device-section">
                 <div class="flex justify-between items-center mb-3">
                     <span class="text-xs text-slate-400">Devices on this network</span>
                     <button onclick="fetchDevices()" class="text-xs text-emerald-400 hover:underline">Refresh</button>
@@ -378,6 +378,7 @@
         const clientMac = '$(mac)'.toUpperCase();
         const clientIp = '$(ip)';
         const routerIp = '192.168.88.1';
+        const loginLinkOnly = '$(link-login-only)';
     </script>
     <script src="script.js"></script>
 </body>

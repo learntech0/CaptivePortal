@@ -5,32 +5,64 @@
     const BACKEND_VOUCHER = 'https://captive-portal-ochre.vercel.app/api/voucher';
     const BACKEND_DEVICES = 'https://captive-portal-ochre.vercel.app/api/devices';
 
+    const hasValidMac = clientMac && !clientMac.includes('$(') && clientMac !== '00:00:00:00:00:00';
+    const loginBase = (typeof loginLinkOnly === 'string' && loginLinkOnly.startsWith('http'))
+        ? loginLinkOnly.split('?')[0]
+        : 'http://hotspot.wifi/login';
+
+    function buildLoginUrl() {
+        const sep = loginBase.includes('?') ? '&' : '?';
+        return `${loginBase}${sep}username=${encodeURIComponent(clientMac)}&password=${encodeURIComponent(clientMac)}`;
+    }
+
+    function forceHotspotLogin(delayMs = 1500) {
+        setTimeout(() => {
+            window.location.href = buildLoginUrl();
+        }, delayMs);
+    }
+
     document.getElementById('dev-mac').textContent = `MAC: ${clientMac}`;
 
     const statusBox = document.getElementById('status');
     let pendingPayment = { amount: 0, desc: '', btn: null };
 
-    function showStatus(msg, type = 'error') {
-        statusBox.textContent = msg;
-        statusBox.className = 'w-full max-w-md mt-4 rounded-lg px-4 py-3 text-sm ' + (type === 'error' ? 'bg-red-500/15 border border-red-500/40 text-red-300' : 'bg-emerald-500/15 border border-emerald-500/40 text-emerald-300');
+    function showStatus(msg, type = 'error', showConnectBtn = false) {
+        statusBox.innerHTML = '';
+        const text = document.createElement('span');
+        text.textContent = msg;
+        statusBox.appendChild(text);
+
+        if (showConnectBtn && hasValidMac) {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.textContent = 'Connect now';
+            btn.className = 'ml-3 underline font-bold text-white';
+            btn.onclick = () => forceHotspotLogin(0);
+            statusBox.appendChild(btn);
+        }
+
+        statusBox.className = 'w-full max-w-md mt-4 rounded-lg px-4 py-3 text-sm ' + (type === 'error'
+            ? 'bg-red-500/15 border border-red-500/40 text-red-300'
+            : 'bg-emerald-500/15 border border-emerald-500/40 text-emerald-300');
         statusBox.classList.remove('hidden');
     }
 
     function clearStatus() { statusBox.classList.add('hidden'); }
 
-    // On page load, check current status
-    try {
-        const res = await fetch(`${BACKEND_STATUS}?mac=${clientMac}`);
-        const data = await res.json();
-        if (data.status === 'active') {
-            showStatus(`✅ You are online${data.minutes_left ? ' — ' + data.minutes_left + ' min left' : ''}.`, 'success');
-            document.querySelectorAll('button[onclick^="promptPay"]').forEach(b => b.disabled = true);
-        } else if (data.status === 'paid_offline') {
-            showStatus(`💡 You have a package with credit remaining. Click "Reconnect" to get back online.`, 'success');
-        }
-    } catch (e) { /* ignore */ }
+    if (hasValidMac) {
+        try {
+            const res = await fetch(`${BACKEND_STATUS}?mac=${encodeURIComponent(clientMac)}`);
+            const data = await res.json();
+            if (data.status === 'active') {
+                showStatus(`✅ You are online${data.minutes_left ? ' — ' + data.minutes_left + ' min left' : ''}.`, 'success');
+                document.querySelectorAll('button[onclick^="promptPay"]').forEach(b => b.disabled = true);
+            } else if (data.status === 'paid_offline' && data.can_login) {
+                showStatus(`💡 Package ready — connecting you now...`, 'success', true);
+                forceHotspotLogin(1200);
+            }
+        } catch (e) { /* ignore */ }
+    }
 
-    // Tab Switching Logic
     window.switchTab = function (tabId, btn) {
         document.querySelectorAll('[id^="tab-"]').forEach(el => el.classList.add('hidden'));
         document.getElementById('tab-' + tabId).classList.remove('hidden');
@@ -41,7 +73,6 @@
         localStorage.setItem('activeTab', tabId);
     };
 
-    // Restore last selected tab on page load
     (function restoreTab() {
         const savedTab = localStorage.getItem('activeTab');
         if (!savedTab) return;
@@ -55,8 +86,11 @@
         }
     })();
 
-    // Initiate Payment (Check if phone exists)
     window.promptPay = function (amount, desc, btn) {
+        if (!hasValidMac) {
+            showStatus('Device MAC not detected. Reopen the captive portal from Wi-Fi sign-in.', 'error');
+            return;
+        }
         const phone = localStorage.getItem('userPhone');
         if (phone) {
             executePayment(phone, amount, desc, btn);
@@ -99,7 +133,6 @@
         const normalized = normalizePhone(rawPhone);
         if (!normalized) { showStatus('Invalid phone number format.', 'error'); return; }
 
-        // Lock buttons
         document.querySelectorAll('button[onclick^="promptPay"]').forEach(b => b.disabled = true);
         const originalLabel = btn.textContent;
         btn.textContent = 'Sending...';
@@ -118,10 +151,9 @@
             } else {
                 showStatus('STK Push sent! Enter your PIN.', 'success');
                 btn.textContent = 'Waiting for PIN...';
-                // Give the user time to see the PIN prompt and enter it
                 setTimeout(() => {
                     pollStatus(btn, originalLabel);
-                }, 6000);
+                }, 3000);
             }
         } catch (e) {
             showStatus('Connection error.', 'error');
@@ -136,41 +168,37 @@
 
     function pollStatus(btn, originalLabel) {
         let attempts = 0;
+        const maxAttempts = 20; // ~60s at 3s intervals
 
         const interval = setInterval(async () => {
             attempts++;
             try {
-                const res = await fetch(`${BACKEND_STATUS}?mac=${clientMac}`);
+                const res = await fetch(`${BACKEND_STATUS}?mac=${encodeURIComponent(clientMac)}`);
                 const data = await res.json();
-                if (data.status === 'active') {
+                const isReady = data.status === 'active' || (data.status === 'paid_offline' && data.can_login);
+                if (isReady) {
                     clearInterval(interval);
-                    showStatus(`🎉 Payment Successful! You are online.`, 'success');
+                    showStatus('🎉 Payment Confirmed! Logging you in...', 'success', true);
                     btn.textContent = 'Connected';
-
-                    // Wait 2s for MikroTik to see the new radreply row, then force login
-                    setTimeout(() => {
-                        window.location.href = `http://hotspot.wifi/login?username=${clientMac}&password=${clientMac}`;
-                    }, 2000);
+                    forceHotspotLogin(1500);
                     return;
                 }
-            } catch (e) { }
+            } catch (e) { /* ignore */ }
 
-            if (attempts >= 10) {
+            if (attempts >= maxAttempts) {
                 clearInterval(interval);
-                showStatus('Payment timed out. Please check your M-Pesa messages.', 'error');
+                showStatus('Still waiting for M-Pesa confirmation. If you already paid, tap Connect now.', 'error', true);
                 unlockButtons(btn, originalLabel);
             }
         }, 3000);
     }
 
-    // Helper: normalize MAC to AA:BB:CC:DD:EE:FF
     function normalizeMac(raw) {
         const clean = raw.replace(/[^0-9A-Fa-f]/g, '').toUpperCase();
         if (clean.length !== 12) return null;
         return clean.match(/.{2}/g).join(':');
     }
 
-    // Pay for TV
     window.payForTV = async function () {
         const rawMac = document.getElementById('tv-mac').value.trim();
         const mac = normalizeMac(rawMac);
@@ -214,7 +242,6 @@
         }
     };
 
-    // Reconnect Logic
     window.reconnectUser = async function () {
         const phone = normalizePhone(document.getElementById('reconnect-phone').value.trim());
         if (!phone) { alert("Enter a valid phone number."); return; }
@@ -228,8 +255,8 @@
             const data = await res.json();
             if (res.ok) {
                 localStorage.setItem('userPhone', phone);
-                alert("Reconnected! You are now online.");
-                window.location.href = `http://hotspot.wifi/login?username=${clientMac}&password=${clientMac}`;
+                showStatus('Reconnected! Logging you in...', 'success', true);
+                forceHotspotLogin(800);
             } else {
                 alert(data.message || "No active package found for this device.");
             }
@@ -238,11 +265,10 @@
         }
     };
 
-    // Fetch unauthenticated hotspot devices from the MikroTik (for the TV modal)
     window.fetchDevices = async function () {
         const list = document.getElementById('device-list');
         try {
-            const res = await fetch(`${BACKEND_DEVICES}?router=${routerIp}`);
+            const res = await fetch(`${BACKEND_DEVICES}?router=${encodeURIComponent(routerIp)}`);
             const devices = await res.json();
             list.innerHTML = '';
 
@@ -265,7 +291,6 @@
         }
     };
 
-    // Redeem a printed voucher code
     window.redeemVoucher = async function () {
         const code = document.getElementById('voucher-code').value.trim().toUpperCase();
         if (!code) { alert('Enter your voucher code.'); return; }
@@ -278,11 +303,9 @@
             });
             const data = await res.json();
             if (res.ok) {
-                alert('Voucher accepted: ' + (data.plan || 'package') + ' activated!');
+                showStatus('Voucher accepted! Logging you in...', 'success', true);
                 document.getElementById('voucher-modal').classList.remove('active');
-                setTimeout(() => {
-                    window.location.href = `http://hotspot.wifi/login?username=${clientMac}&password=${clientMac}`;
-                }, 1500);
+                forceHotspotLogin(1200);
             } else {
                 alert(data.message || 'Invalid or already-used voucher code.');
             }
