@@ -80,6 +80,9 @@ function switchTab(tab, btn) {
     document.getElementById('tab-' + tab).classList.remove('hidden');
     document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
     btn.classList.add('active');
+
+    sessionStorage.setItem('adminActiveTab', tab);
+
     if (tab === 'payments') loadPayments();
     if (tab === 'online') loadSessions();
     if (tab === 'vouchers') loadVouchers();
