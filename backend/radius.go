@@ -18,6 +18,14 @@ func InitRadiusDB() {
 		return
 	}
 	dsn := os.Getenv("RADIUS_DB_DSN")
+	// Ensure parseTime=true so TIMESTAMP/DATETIME columns scan into time.Time.
+	if !strings.Contains(dsn, "parseTime=") {
+		if strings.Contains(dsn, "?") {
+			dsn += "&parseTime=true"
+		} else {
+			dsn += "?parseTime=true"
+		}
+	}
 	db, err := sql.Open("mysql", dsn)
 	if err != nil {
 		panic("radius db: " + err.Error())
