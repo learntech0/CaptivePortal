@@ -52,7 +52,6 @@ async function showApp() {
     document.getElementById('login-gate').classList.add('hidden');
     document.getElementById('app').classList.remove('hidden');
 
-    // Load the plan list from the backend (single source of truth).
     try {
         const plans = await api('/admin/plans');
         PLANS = plans.map(p => p.Key);
@@ -64,6 +63,15 @@ async function showApp() {
         PLANS_BY_KEY = {};
     }
     fillPlanSelects();
+
+    // Restore the last active tab from sessionStorage
+    const savedTab = sessionStorage.getItem('adminActiveTab');
+    if (savedTab && document.getElementById('tab-' + savedTab)) {
+        const btn = document.querySelector(`.tab-btn[data-tab="${savedTab}"]`);
+        if (btn) {
+            switchTab(savedTab, btn);
+        }
+    }
 }
 
 function switchTab(tab, btn) {
