@@ -76,6 +76,31 @@
         } catch (e) { /* ignore */ }
     }
 
+    // --- QR Voucher Auto-Fill / Auto-Activate ---
+    const urlParams = new URLSearchParams(window.location.search);
+    const qrVoucher = urlParams.get('voucher');
+    const qrActivate = urlParams.get('activate') === 'true';
+
+    if (qrVoucher) {
+        // Pre-fill the voucher input
+        const voucherInput = document.getElementById('voucher-code');
+        if (voucherInput) {
+            voucherInput.value = qrVoucher.toUpperCase();
+        }
+
+        if (qrActivate && hasValidMac) {
+            // Auto-activate immediately
+            showStatus('Activating voucher...', 'success');
+            // Small delay to let the page settle
+            setTimeout(() => {
+                window.redeemVoucher();
+            }, 500);
+        } else {
+            // Just open the modal with the code pre-filled
+            document.getElementById('voucher-modal').classList.add('active');
+        }
+    }
+
     window.switchTab = function (tabId, btn) {
         document.querySelectorAll('[id^="tab-"]').forEach(el => el.classList.add('hidden'));
         document.getElementById('tab-' + tabId).classList.remove('hidden');

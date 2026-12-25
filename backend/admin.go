@@ -2,6 +2,7 @@ package backend
 
 import (
 	"encoding/json"
+	qrcode "github.com/skip2/go-qrcode"
 	"net/http"
 	"net/url"
 	"os"
@@ -502,6 +503,28 @@ func HandleAdminVoucherRevoke(w http.ResponseWriter, r *http.Request) {
 	}
 	logf("admin: revoked voucher code=%s", code)
 	json.NewEncoder(w).Encode(map[string]string{"status": "revoked"})
+}
+
+// GET /api/qr?voucher=CODE — returns a PNG QR code
+func HandleQR(w http.ResponseWriter, r *http.Request) {
+	code := strings.TrimSpace(r.URL.Query().Get("voucher"))
+	if code == "" {
+		w.WriteHeader(http.StatusBadRequest)
+		return
+	}
+
+	// Build the URL the QR code should encode
+	target := "http://hotspot.wifi/?voucher=" + url.QueryEscape(code) + "&activate=true"
+
+	png, err := qrcode.Encode(target, qrcode.Medium, 256)
+	if err != nil {
+		w.WriteHeader(http.StatusInternalServerError)
+		return
+	}
+
+	w.Header().Set("Content-Type", "image/png")
+	w.Header().Set("Cache-Control", "public, max-age=86400")
+	w.Write(png)
 }
 
 // POST admin/refund {id} — mark a payment refunded (actual M-Pesa reversal

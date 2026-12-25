@@ -23,6 +23,8 @@ func Handler(w http.ResponseWriter, r *http.Request) {
 		backend.HandleVoucher(w, r)
 	case "devices":
 		backend.HandleDevices(w, r)
+	case "qr":
+    	backend.HandleQR(w, r)
 	case "admin/plans":
     	backend.HandleAdminPlans(w, r)
 	case "admin/vouchers":
