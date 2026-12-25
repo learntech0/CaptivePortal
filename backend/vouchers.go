@@ -157,12 +157,12 @@ func HandleVoucher(w http.ResponseWriter, r *http.Request) {
 // ---------------------------------------------------------------------------
 
 type GenerateVouchersRequest struct {
-	Plan       string  `json:"plan"`                  // must exist in voucherPlans
-	Count      int     `json:"count"`                 // 1..500 per batch
-	Amount     float64 `json:"amount,omitempty"`      // face value, record only
-	Prefix     string  `json:"prefix,omitempty"`      // e.g. "WIFI" -> WIFI-XXXX-XXXX
-	MaxUses    int     `json:"max_uses,omitempty"`    // >1 makes a shared promo code
-	ValidHours int     `json:"valid_hours,omitempty"` // >0 makes the code time-limited
+	Plan      string  `json:"plan"`                 // must exist in voucherPlans
+	Count     int     `json:"count"`                // 1..500 per batch
+	Amount    float64 `json:"amount,omitempty"`     // face value, record only
+	Prefix    string  `json:"prefix,omitempty"`     // e.g. "WIFI" -> WIFI-XXXX-XXXX
+	MaxUses   int     `json:"max_uses,omitempty"`   // >1 makes a shared promo code
+	ValidDays int     `json:"valid_days,omitempty"` // >0 makes the code time-limited
 }
 
 // No 0/O, 1/I/L — safe to read aloud or print on scratch cards.
@@ -233,8 +233,8 @@ func HandleGenerateVouchers(w http.ResponseWriter, r *http.Request) {
 	defer tx.Rollback()
 
 	var stmt *sql.Stmt
-	if req.ValidHours > 0 {
-		stmt, err = tx.Prepare("INSERT INTO vouchers (code, plan, amount, max_uses, valid_until) VALUES (?, ?, ?, ?, DATE_ADD(NOW(), INTERVAL ? HOUR))")
+	if req.ValidDays > 0 {
+		stmt, err = tx.Prepare("INSERT INTO vouchers (code, plan, amount, max_uses, valid_until) VALUES (?, ?, ?, ?, DATE_ADD(NOW(), INTERVAL ? DAY))")
 	} else {
 		stmt, err = tx.Prepare("INSERT INTO vouchers (code, plan, amount, max_uses) VALUES (?, ?, ?, ?)")
 	}
@@ -246,14 +246,12 @@ func HandleGenerateVouchers(w http.ResponseWriter, r *http.Request) {
 
 	codes := make([]string, 0, req.Count)
 	for i := 0; i < req.Count; i++ {
-		// A random collision is astronomically unlikely, but UNIQUE
-		// enforces it — retry a few times instead of failing.
 		var code string
 		inserted := false
 		for attempt := 0; attempt < 5 && !inserted; attempt++ {
 			code = generateVoucherCode(prefix)
-			if req.ValidHours > 0 {
-				_, err = stmt.Exec(code, req.Plan, req.Amount, req.MaxUses, req.ValidHours)
+			if req.ValidDays > 0 {
+				_, err = stmt.Exec(code, req.Plan, req.Amount, req.MaxUses, req.ValidDays)
 			} else {
 				_, err = stmt.Exec(code, req.Plan, req.Amount, req.MaxUses)
 			}
@@ -278,11 +276,11 @@ func HandleGenerateVouchers(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	logf("vouchers: generated %d codes plan=%q amount=%v max_uses=%d valid_hours=%d",
-		req.Count, req.Plan, req.Amount, req.MaxUses, req.ValidHours)
+	logf("vouchers: generated %d codes plan=%q amount=%v max_uses=%d valid_days=%d",
+		req.Count, req.Plan, req.Amount, req.MaxUses, req.ValidDays)
 	json.NewEncoder(w).Encode(map[string]interface{}{
-		"codes":       codes,
-		"max_uses":    req.MaxUses,
-		"valid_hours": req.ValidHours,
+		"codes":      codes,
+		"max_uses":   req.MaxUses,
+		"valid_days": req.ValidDays,
 	})
 }

@@ -448,8 +448,9 @@ func HandleAdminVoucherList(w http.ResponseWriter, r *http.Request) {
 	}
 
 	rows, err := radiusDB.Query(`SELECT code, plan, amount, max_uses, used_count, status,
-			UNIX_TIMESTAMP(created_at), IFNULL(UNIX_TIMESTAMP(used_at),0), IFNULL(used_by,'')
-		FROM vouchers `+where+` ORDER BY id DESC LIMIT 200`, arg...)
+			UNIX_TIMESTAMP(created_at), IFNULL(UNIX_TIMESTAMP(used_at),0), IFNULL(used_by,''),
+		IFNULL(UNIX_TIMESTAMP(valid_until),0)
+	FROM vouchers `+where+` ORDER BY id DESC LIMIT 200`, arg...)
 	if err != nil {
 		w.WriteHeader(http.StatusInternalServerError)
 		return
@@ -461,12 +462,13 @@ func HandleAdminVoucherList(w http.ResponseWriter, r *http.Request) {
 		var code, plan, status, usedBy string
 		var amount float64
 		var maxUses, usedCount int
-		var created, used int64
-		if rows.Scan(&code, &plan, &amount, &maxUses, &usedCount, &status, &created, &used, &usedBy) == nil {
+		var created, used, validUntil int64
+		if rows.Scan(&code, &plan, &amount, &maxUses, &usedCount, &status, &created, &used, &usedBy, &validUntil) == nil {
 			out = append(out, map[string]interface{}{
 				"code": code, "plan": plan, "amount": amount, "max_uses": maxUses,
 				"used_count": usedCount, "status": status,
 				"created_at": created, "used_at": used, "used_by": usedBy,
+				"valid_until": validUntil,
 			})
 		}
 	}

@@ -233,7 +233,7 @@ async function genVouchers() {
         amount: parseFloat(document.getElementById('v-amount').value) || 0,
         prefix: document.getElementById('v-prefix').value.trim(),
         max_uses: parseInt(document.getElementById('v-maxuses').value, 10) || 1,
-        valid_hours: parseInt(document.getElementById('v-hours').value, 10) || 0
+        valid_days: parseInt(document.getElementById('v-days').value, 10) || 0
     };
     try {
         const res = await api('/admin/vouchers', { method: 'POST', body });
@@ -246,40 +246,36 @@ async function genVouchers() {
 async function loadVouchers() {
     const f = document.getElementById('v-filter').value;
     const rows = await api('/admin/vouchers/list?status=' + f);
-    document.getElementById('v-rows').innerHTML = rows.map(v => `
+    document.getElementById('v-rows').innerHTML = rows.map(v => {
+        const expires = v.valid_until && v.valid_until > 0
+            ? new Date(v.valid_until * 1000).toLocaleDateString('en-CA') // YYYY-MM-DD
+            : '—';
+        return `
         <tr class="border-b border-slate-800">
             <td class="py-1.5 font-mono">${v.code}</td>
             <td>${v.plan}</td>
             <td class="font-mono">${v.used_count}/${v.max_uses}</td>
             <td class="${v.status === 'unused' ? 'text-emerald-400' : v.status === 'revoked' ? 'text-red-400' : 'text-slate-400'}">${v.status}</td>
+            <td class="font-mono text-slate-400">${expires}</td>
             <td class="text-right">
                 <div class="flex justify-end gap-1">
-                    <button onclick="copyVoucher('${v.code}')" 
-                        title="Copy code"
+                    <button onclick="copyVoucher('${v.code}')" title="Copy code"
                         class="p-1 rounded hover:bg-slate-700 text-slate-400 hover:text-emerald-400">
-                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"></path>
-                        </svg>
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"></path></svg>
                     </button>
-                    <button onclick="showVoucherQR('${v.code}')" 
-                        title="Show QR code"
+                    <button onclick="showVoucherQR('${v.code}')" title="Show QR code"
                         class="p-1 rounded hover:bg-slate-700 text-slate-400 hover:text-blue-400">
-                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v1m6 11h2m-6 0h-2v4m0-11v3m0 0h.01M12 12h4.01M16 20h4M4 12h4m12 0h.01M5 8h2a1 1 0 001-1V5a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1zm12 0h2a1 1 0 001-1V5a1 1 0 00-1-1h-2a1 1 0 00-1 1v2a1 1 0 001 1zM5 20h2a1 1 0 001-1v-2a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1z"></path>
-                        </svg>
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v1m6 11h2m-6 0h-2v4m0-11v3m0 0h.01M12 12h4.01M16 20h4M4 12h4m12 0h.01M5 8h2a1 1 0 001-1V5a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1zm12 0h2a1 1 0 001-1V5a1 1 0 00-1-1h-2a1 1 0 00-1 1v2a1 1 0 001 1zM5 20h2a1 1 0 001-1v-2a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1z"></path></svg>
                     </button>
                     ${v.status === 'unused' ? `
-                    <button onclick="revokeV('${v.code}')" 
-                        title="Revoke voucher"
+                    <button onclick="revokeV('${v.code}')" title="Revoke voucher"
                         class="p-1 rounded hover:bg-slate-700 text-slate-400 hover:text-red-400">
-                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path>
-                        </svg>
-                    </button>
-                    ` : ''}
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
+                    </button>` : ''}
                 </div>
             </td>
-        </tr>`).join('') || '<tr><td colspan="5" class="py-3 text-slate-500">No vouchers.</td></tr>';
+        </tr>`;
+    }).join('') || '<tr><td colspan="6" class="py-3 text-slate-500">No vouchers.</td></tr>';
 }
 
 window.copyVoucher = function (code) {
