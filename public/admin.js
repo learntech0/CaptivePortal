@@ -293,11 +293,10 @@ window.copyVoucher = function (code) {
     });
 };
 
-window.showVoucherQR = function (code) {
-    const url = `http://hotspot.wifi/?voucher=${encodeURIComponent(code)}&activate=true`;
+window.showVoucherQR = function(code) {
+    const url = `http://hotspot.wifi/login?voucher=${encodeURIComponent(code)}&activate=true`;
     const qrUrl = `${API}/qr?voucher=${encodeURIComponent(code)}`;
-
-    // Open a simple modal or window with the QR image
+    
     const modal = document.createElement('div');
     modal.className = 'fixed inset-0 bg-black/80 z-50 flex items-center justify-center';
     modal.onclick = (e) => { if (e.target === modal) modal.remove(); };

@@ -82,21 +82,13 @@
     const qrActivate = urlParams.get('activate') === 'true';
 
     if (qrVoucher) {
-        // Pre-fill the voucher input
         const voucherInput = document.getElementById('voucher-code');
-        if (voucherInput) {
-            voucherInput.value = qrVoucher.toUpperCase();
-        }
+        if (voucherInput) voucherInput.value = qrVoucher.toUpperCase();
 
         if (qrActivate && hasValidMac) {
-            // Auto-activate immediately
             showStatus('Activating voucher...', 'success');
-            // Small delay to let the page settle
-            setTimeout(() => {
-                window.redeemVoucher();
-            }, 500);
+            setTimeout(() => window.redeemVoucher(), 500);
         } else {
-            // Just open the modal with the code pre-filled
             document.getElementById('voucher-modal').classList.add('active');
         }
     }
