@@ -33,6 +33,20 @@ func InitRadiusDB() {
 	radiusDB = db
 }
 
+// splitLimitBytes splits a total byte limit into a 32-bit low word
+// (Mikrotik-Total-Limit) and a high word (Mikrotik-Total-Limit-Gigawords).
+// RouterOS treats Mikrotik-Total-Limit as a 32-bit unsigned int; any value
+// above 4294967295 must be split across the two attributes or it is truncated.
+func splitLimitBytes(total int64) (low uint32, gigawords uint32) {
+	const two32 = int64(1) << 32 // 4294967296
+	if total <= 0 {
+		return 0, 0
+	}
+	gigawords = uint32(total / two32)
+	low = uint32(total % two32)
+	return low, gigawords
+}
+
 func GrantAccess(mac string, phone string, amount float64, description string) error {
 	InitRadiusDB()
 	username := strings.ToUpper(mac)
@@ -183,9 +197,34 @@ func GrantAccess(mac string, phone string, amount float64, description string) e
 	}
 
 	// 7. Apply Data Limits
+	//
+	// Mikrotik-Total-Limit is a 32-bit unsigned integer in RouterOS (max
+	// 4294967295). Plans larger than 4GB must be split across
+	// Mikrotik-Total-Limit (low word) and Mikrotik-Total-Limit-Gigawords
+	// (high word). MikroTik computes the effective limit as
+	//     gigawords * 2^32 + low
 	if limitBytes != "" {
-		if _, err := tx.Exec("INSERT INTO radreply (username, attribute, op, value) VALUES (?, 'Mikrotik-Total-Limit', ':=', ?)", username, limitBytes); err != nil {
+		total, err := strconv.ParseInt(limitBytes, 10, 64)
+		if err != nil || total <= 0 {
+			return fmt.Errorf("invalid limitBytes value: %q", limitBytes)
+		}
+
+		low, gigawords := splitLimitBytes(total)
+
+		if _, err := tx.Exec(
+			"INSERT INTO radreply (username, attribute, op, value) VALUES (?, 'Mikrotik-Total-Limit', ':=', ?)",
+			username, strconv.FormatUint(uint64(low), 10),
+		); err != nil {
 			return err
+		}
+
+		if gigawords > 0 {
+			if _, err := tx.Exec(
+				"INSERT INTO radreply (username, attribute, op, value) VALUES (?, 'Mikrotik-Total-Limit-Gigawords', ':=', ?)",
+				username, strconv.FormatUint(uint64(gigawords), 10),
+			); err != nil {
+				return err
+			}
 		}
 	}
 
@@ -253,6 +292,14 @@ func HasRemainingData(mac string) bool {
 		return false
 	}
 
+	// Gigawords holds the upper 32 bits for plans larger than 4GB.
+	var gigawords int64
+	radiusDB.QueryRow(
+		"SELECT IFNULL(CAST(value AS UNSIGNED), 0) FROM radreply WHERE username = ? AND attribute = 'Mikrotik-Total-Limit-Gigawords'",
+		username,
+	).Scan(&gigawords)
+	fullLimit := limitBytes + gigawords*4294967296
+
 	var usedBytes int64
 	radiusDB.QueryRow(`
 		SELECT IFNULL(SUM(ra.acctinputoctets + ra.acctoutputoctets), 0)
@@ -265,7 +312,7 @@ func HasRemainingData(mac string) bool {
 			  )
 	`, username, username).Scan(&usedBytes)
 
-	if usedBytes >= limitBytes {
+	if usedBytes >= fullLimit {
 		radiusDB.Exec("DELETE FROM radcheck WHERE username = ?", username)
 		radiusDB.Exec("DELETE FROM radreply WHERE username = ?", username)
 		return false

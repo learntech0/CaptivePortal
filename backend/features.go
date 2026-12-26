@@ -97,7 +97,19 @@ func HandleStatus(w http.ResponseWriter, r *http.Request) {
 	remainingBytes := int64(0)
 	if hasData && dataLimitStr != "" {
 		totalB, _ := strconv.ParseInt(dataLimitStr, 10, 64)
-		remainingBytes = totalB - usedBytes
+
+		// Mikrotik-Total-Limit is a 32-bit unsigned integer; for plans
+		// larger than 4GB the high word is stored in
+		// Mikrotik-Total-Limit-Gigawords. Reconstruct the full limit.
+		var gigawords int64
+		radiusDB.QueryRow(
+			"SELECT IFNULL(CAST(value AS UNSIGNED), 0) FROM radreply WHERE username = ? AND attribute = 'Mikrotik-Total-Limit-Gigawords'",
+			username,
+		).Scan(&gigawords)
+
+		fullLimit := totalB + gigawords*4294967296
+
+		remainingBytes = fullLimit - usedBytes
 		if remainingBytes <= 0 {
 			remainingBytes = 0
 			dataExhausted = true

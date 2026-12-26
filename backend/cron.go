@@ -149,18 +149,25 @@ func HandleCron(w http.ResponseWriter, r *http.Request) {
 			OR
 
 			-- Rule 2: DATA budget truly exhausted (octets since purchase
-			-- reach Mikrotik-Total-Limit).
+			-- reach Mikrotik-Total-Limit + Gigawords * 2^32)
 			(
 				rr.attribute = 'Mikrotik-Total-Limit'
 				AND EXISTS (
 					SELECT 1 FROM radacct ra
 					WHERE ra.username = rc.username
-					  AND ra.acctstarttime >= COALESCE(
+					AND ra.acctstarttime >= COALESCE(
 							(SELECT CAST(value AS UNSIGNED) FROM radcheck rcp
-							 WHERE rcp.username = rc.username AND rcp.attribute = 'Purchase-Time'),
+							WHERE rcp.username = rc.username AND rcp.attribute = 'Purchase-Time'),
 							0
-						  )
-					HAVING IFNULL(SUM(ra.acctinputoctets + ra.acctoutputoctets), 0) >= CAST(rr.value AS UNSIGNED)
+						)
+					HAVING IFNULL(SUM(ra.acctinputoctets + ra.acctoutputoctets), 0) >= (
+						CAST(rr.value AS UNSIGNED)
+						+ 4294967296 * COALESCE(
+							(SELECT CAST(value AS UNSIGNED) FROM radreply rrg
+							WHERE rrg.username = rc.username AND rrg.attribute = 'Mikrotik-Total-Limit-Gigawords'),
+							0
+						)
+					)
 				)
 				AND NOT EXISTS (
 					SELECT 1 FROM radacct ra
