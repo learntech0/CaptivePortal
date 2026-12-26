@@ -77,9 +77,33 @@
     }
 
     // --- QR Voucher Auto-Fill / Auto-Activate ---
+    // MikroTik's /login servlet rejects arbitrary query params like ?voucher=.
+    // The safe way to pass custom data is inside the dst= parameter, which
+    // MikroTik preserves intact through the login redirect.
     const urlParams = new URLSearchParams(window.location.search);
-    const qrVoucher = urlParams.get('voucher');
-    const qrActivate = urlParams.get('activate') === 'true';
+
+    function parseVoucherFromDst(dst) {
+        if (!dst) return { voucher: null, activate: false };
+        try {
+            const u = new URL(decodeURIComponent(dst));
+            return {
+                voucher: u.searchParams.get('voucher'),
+                activate: u.searchParams.get('activate') === 'true'
+            };
+        } catch (_) {
+            const v = dst.match(/[?&]voucher=([^&]+)/);
+            const a = /[?&]activate=true/.test(dst);
+            return {
+                voucher: v ? decodeURIComponent(v[1]) : null,
+                activate: a
+            };
+        }
+    }
+
+    const dstParam = urlParams.get('dst') || '';
+    const fromDst = parseVoucherFromDst(dstParam);
+    const qrVoucher = urlParams.get('voucher') || fromDst.voucher;
+    const qrActivate = urlParams.get('activate') === 'true' || fromDst.activate;
 
     if (qrVoucher) {
         const voucherInput = document.getElementById('voucher-code');

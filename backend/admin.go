@@ -515,7 +515,9 @@ func HandleQR(w http.ResponseWriter, r *http.Request) {
         return
     }
 
-    target := "http://hotspot.wifi/login?voucher=" + url.QueryEscape(code) + "&activate=true"
+    target := "http://hotspot.wifi/login?dst=" + url.QueryEscape(
+		"http://hotspot.wifi/?voucher="+url.QueryEscape(code)+"&activate=true",
+	)
 
     png, err := qrcode.Encode(target, qrcode.Medium, 256)
     if err != nil {
