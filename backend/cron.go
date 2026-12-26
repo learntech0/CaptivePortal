@@ -200,7 +200,7 @@ func HandleCron(w http.ResponseWriter, r *http.Request) {
 								 WHERE rcp.username = rc.username AND rcp.attribute = 'Purchase-Time'),
 								0
 							  )
-						HAVING IFNULL(SUM(ra.acctsessiontime), 0) >= 86400
+						HAVING IFNULL(SUM(ra.acctsessiontime), 0) >= CAST(rr.value AS UNSIGNED)
 					)
 				)
 			)

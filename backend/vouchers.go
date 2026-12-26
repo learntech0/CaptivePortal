@@ -130,7 +130,15 @@ func HandleVoucher(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := GrantAccess(mac, "", 0, plan); err != nil {
+	// Phone is optional. If provided (and not the "000" sentinel), store it
+	// in User-Phone so Reconnect can match against it and so the admin can
+	// contact the customer later. "000" is never stored.
+	phone := ""
+	if p := strings.TrimSpace(req.Phone); p != "" && p != "000" {
+		phone = formatKenyanPhone(p)
+	}
+
+	if err := GrantAccess(mac, phone, 0, plan); err != nil {
 		// Roll the claim back so a transient failure doesn't burn the code.
 		radiusDB.Exec("UPDATE vouchers SET used_count = used_count - 1, status='unused' WHERE code=?", code)
 		logf("voucher: GrantAccess failed code=%s mac=%s err=%v", code, mac, err)
@@ -139,9 +147,12 @@ func HandleVoucher(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	receiptPhone := formatKenyanPhone(req.Phone)
+	receiptPhone := ""
+	if p := strings.TrimSpace(req.Phone); p != "" && p != "000" {
+		receiptPhone = formatKenyanPhone(p)
+	}
 	recordPayment("", receiptPhone, mac, faceValue, plan, "voucher")
-	if req.Phone != "" {
+	if receiptPhone != "" {
 		SendPaymentReceipt(receiptPhone, faceValue, plan)
 	}
 

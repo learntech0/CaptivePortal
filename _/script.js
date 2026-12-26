@@ -273,18 +273,28 @@
     };
 
     window.reconnectUser = async function () {
-        const phone = normalizePhone(document.getElementById('reconnect-phone').value.trim());
-        if (!phone) { alert("Enter a valid phone number."); return; }
+        const raw = document.getElementById('reconnect-phone').value.trim();
+
+        // 000 is the sentinel for "voucher user with no phone on file"
+        const isSentinel = raw === '000';
+
+        let phone;
+        if (isSentinel) {
+            phone = '000';
+        } else {
+            phone = normalizePhone(raw);
+            if (!phone) { alert("Enter a valid phone number, or 000 if you used a voucher without a phone."); return; }
+        }
 
         try {
             const res = await fetch(BACKEND_RECONNECT, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ phone, mac: clientMac })
+                body: JSON.stringify({ phone: phone, mac: clientMac })
             });
             const data = await res.json();
             if (res.ok) {
-                localStorage.setItem('userPhone', phone);
+                if (!isSentinel) localStorage.setItem('userPhone', phone);
                 showStatus('Reconnected! Logging you in...', 'success', true);
                 forceHotspotLogin(800);
             } else {
@@ -325,11 +335,23 @@
         const code = document.getElementById('voucher-code').value.trim().toUpperCase();
         if (!code) { alert('Enter your voucher code.'); return; }
 
+        // Phone is optional on voucher redemption. Empty string = not provided.
+        const rawPhone = document.getElementById('voucher-phone').value.trim();
+        let phone = '';
+        if (rawPhone) {
+            const norm = normalizePhone(rawPhone);
+            if (!norm) {
+                alert('Phone number looks invalid. Leave it blank if you do not want to add one.');
+                return;
+            }
+            phone = norm;
+        }
+
         try {
             const res = await fetch(BACKEND_VOUCHER, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ code: code, mac: clientMac })
+                body: JSON.stringify({ code: code, mac: clientMac, phone: phone })
             });
             const data = await res.json();
             if (res.ok) {

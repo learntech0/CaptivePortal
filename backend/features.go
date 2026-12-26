@@ -143,9 +143,18 @@ func HandleReconnect(w http.ResponseWriter, r *http.Request) {
 	}
 
 	req.Mac = normalizeMAC(req.Mac)
-	if !isValidPhone(req.Phone) || !isValidMAC(req.Mac) {
+	if !isValidMAC(req.Mac) {
 		w.WriteHeader(http.StatusBadRequest)
-		json.NewEncoder(w).Encode(map[string]string{"message": "Invalid phone or MAC."})
+		json.NewEncoder(w).Encode(map[string]string{"message": "Invalid MAC."})
+		return
+	}
+
+	// 000 is the sentinel for "voucher user who never added a phone".
+	// It is accepted as-is and never stored, matched, or used for SMS.
+	isSentinel := strings.TrimSpace(req.Phone) == "000"
+	if !isSentinel && !isValidPhone(req.Phone) {
+		w.WriteHeader(http.StatusBadRequest)
+		json.NewEncoder(w).Encode(map[string]string{"message": "Invalid phone."})
 		return
 	}
 
@@ -161,10 +170,28 @@ func HandleReconnect(w http.ResponseWriter, r *http.Request) {
 
 	var savedPhone string
 	radiusDB.QueryRow("SELECT value FROM radcheck WHERE username = ? AND attribute = 'User-Phone'", username).Scan(&savedPhone)
-	if savedPhone != "" && savedPhone != formatKenyanPhone(req.Phone) {
-		w.WriteHeader(http.StatusUnauthorized)
-		json.NewEncoder(w).Encode(map[string]string{"message": "Phone number does not match the one used to pay."})
-		return
+
+	if savedPhone != "" {
+		// A phone was stored at purchase time.
+		if isSentinel {
+			w.WriteHeader(http.StatusUnauthorized)
+			json.NewEncoder(w).Encode(map[string]string{"message": "This package has a phone number on file. Enter it to reconnect."})
+			return
+		}
+		if savedPhone != formatKenyanPhone(req.Phone) {
+			w.WriteHeader(http.StatusUnauthorized)
+			json.NewEncoder(w).Encode(map[string]string{"message": "Phone number does not match the one used to pay."})
+			return
+		}
+	} else {
+		// No phone on file (voucher without phone, or legacy purchase).
+		// Accept either 000 (the sentinel) or any valid phone number.
+		if !isSentinel && !isValidPhone(req.Phone) {
+			w.WriteHeader(http.StatusBadRequest)
+			json.NewEncoder(w).Encode(map[string]string{"message": "Invalid phone."})
+			return
+		}
+		// Either case is allowed to proceed.
 	}
 
 	// Refuse reconnect if time or data quota is already exhausted
