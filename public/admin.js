@@ -294,8 +294,7 @@ window.copyVoucher = function (code) {
 };
 
 window.showVoucherQR = function(code) {
-    const dst = encodeURIComponent(`http://hotspot.wifi/?voucher=${encodeURIComponent(code)}&activate=true`);
-    const url = `http://hotspot.wifi/login?dst=${dst}`;
+    const url = `http://hotspot.wifi/login?voucher=${encodeURIComponent(code)}&activate=true`;
     const qrUrl = `${API}/qr?voucher=${encodeURIComponent(code)}`;
     
     const modal = document.createElement('div');
