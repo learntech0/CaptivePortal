@@ -355,42 +355,40 @@
                 class="w-full px-4 py-2 mb-4 rounded bg-slate-900 border border-slate-700 font-mono">
 
             <div class="flex gap-2">
-                <div class="flex gap-2">
-                    <button onclick="document.getElementById('voucher-modal').classList.remove('active')"
-                        class="flex-1 bg-slate-700 py-2 rounded font-bold text-sm">Cancel</button>
-                    <button onclick="redeemVoucher()"
-                        class="flex-1 bg-emerald-500 text-slate-900 py-2 rounded font-bold text-sm">Redeem</button>
-                </div>
+                <button onclick="document.getElementById('voucher-modal').classList.remove('active')"
+                    class="flex-1 bg-slate-700 py-2 rounded font-bold text-sm">Cancel</button>
+                <button onclick="redeemVoucher()"
+                    class="flex-1 bg-emerald-500 text-slate-900 py-2 rounded font-bold text-sm">Redeem</button>
             </div>
         </div>
+    </div>
 
-        <!-- Reconnect Modal -->
-        <div id="reconnect-modal" class="modal">
-            <div class="bg-slate-800 p-6 rounded-xl w-full max-w-md border border-slate-700">
-                <h2 class="text-xl font-bold mb-4">🔄 Already Have a Package?</h2>
-                <p class="text-xs text-slate-400 mb-4">
-                    Enter the M-Pesa number you used to pay, or the phone you added when redeeming a voucher.
-                    If you used a voucher without adding a phone, enter <span
-                        class="font-mono text-slate-300">000</span>.
-                </p>
-                <input type="tel" id="reconnect-phone" placeholder="0712345678"
-                    class="w-full px-4 py-2 mb-4 rounded bg-slate-900 border border-slate-700 font-mono">
-                <div class="flex gap-2">
-                    <button onclick="document.getElementById('reconnect-modal').classList.remove('active')"
-                        class="flex-1 bg-slate-700 py-2 rounded font-bold text-sm">Cancel</button>
-                    <button onclick="reconnectUser()"
-                        class="flex-1 bg-blue-500 text-white py-2 rounded font-bold text-sm">Connect</button>
-                </div>
+    <!-- Reconnect Modal -->
+    <div id="reconnect-modal" class="modal">
+        <div class="bg-slate-800 p-6 rounded-xl w-full max-w-md border border-slate-700">
+            <h2 class="text-xl font-bold mb-4">🔄 Already Have a Package?</h2>
+            <p class="text-xs text-slate-400 mb-4">
+                Enter the M-Pesa number you used to pay, or the phone you added when redeeming a voucher.
+                If you used a voucher without adding a phone, enter <span class="font-mono text-slate-300">000</span>.
+            </p>
+            <input type="tel" id="reconnect-phone" placeholder="0712345678"
+                class="w-full px-4 py-2 mb-4 rounded bg-slate-900 border border-slate-700 font-mono">
+            <div class="flex gap-2">
+                <button onclick="document.getElementById('reconnect-modal').classList.remove('active')"
+                    class="flex-1 bg-slate-700 py-2 rounded font-bold text-sm">Cancel</button>
+                <button onclick="reconnectUser()"
+                    class="flex-1 bg-blue-500 text-white py-2 rounded font-bold text-sm">Connect</button>
             </div>
         </div>
+    </div>
 
-        <script>
-            const clientMac = '$(mac)'.toUpperCase();
-            const clientIp = '$(ip)';
-            const routerIp = '192.168.88.1';
-            const loginLinkOnly = '$(link-login-only)';
-        </script>
-        <script src="script.js"></script>
+    <script>
+        const clientMac = '$(mac)'.toUpperCase();
+        const clientIp = '$(ip)';
+        const routerIp = '192.168.88.1';
+        const loginLinkOnly = '$(link-login-only)';
+    </script>
+    <script src="script.js"></script>
 </body>
 
 </html>
