@@ -62,8 +62,7 @@
             const res = await fetch(`${BACKEND_STATUS}?mac=${encodeURIComponent(clientMac)}`);
             const data = await res.json();
             if (data.status === 'active') {
-                showStatus(`✅ You are online${data.minutes_left ? ' — ' + data.minutes_left + ' min left' : ''}.`, 'success');
-                document.querySelectorAll('button[onclick^="promptPay"]').forEach(b => b.disabled = true);
+                showStatus(`✅ You have an active package${data.minutes_left ? ' — ' + data.minutes_left + ' min left' : ''}. If you are not browsing, tap Connect now.`, 'success', true);
             } else if (data.status === 'paid_offline' && data.can_login) {
                 const modalOpen = Boolean(document.querySelector('.modal.active'));
                 if (!modalOpen && canAutoLogin()) {
