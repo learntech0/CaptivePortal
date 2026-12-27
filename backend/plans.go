@@ -23,7 +23,9 @@ var AllPlans = []Plan{
 	{Key: "25 Mins", Category: "Unlimited", Label: "Ksh 6 · 25 Mins", Amount: 6},
 	{Key: "1 Hour", Category: "Unlimited", Label: "Ksh 10 · 1 Hour", Amount: 10},
 	{Key: "3 Hours", Category: "Unlimited", Label: "Ksh 20 · 3 Hours", Amount: 20},
+	{Key: "6 Hours", Category: "Unlimited", Label: "Ksh 30 · 6 Hours", Amount: 30},
 	{Key: "12 Hours", Category: "Unlimited", Label: "Ksh 40 · 12 Hours", Amount: 40},
+	{Key: "18 Hours", Category: "Unlimited", Label: "Ksh 50 · 18 Hours", Amount: 50},
 	{Key: "24 Hours", Category: "Unlimited", Label: "Ksh 60 · 24 Hours", Amount: 60},
 
 	// --- Unlimited+ (10Mbps, active-time only) ---
@@ -31,7 +33,9 @@ var AllPlans = []Plan{
 	{Key: "25 Active Mins", Category: "Unlimited+", Label: "Ksh 10 · 25 Active Mins", Amount: 10},
 	{Key: "1 Active Hour", Category: "Unlimited+", Label: "Ksh 20 · 1 Active Hour", Amount: 20},
 	{Key: "3 Active Hours", Category: "Unlimited+", Label: "Ksh 40 · 3 Active Hours", Amount: 40},
+	{Key: "6 Active Hours", Category: "Unlimited+", Label: "Ksh 60 · 6 Active Hours", Amount: 60},
 	{Key: "12 Active Hours", Category: "Unlimited+", Label: "Ksh 80 · 12 Active Hours", Amount: 80},
+	{Key: "18 Active Hours", Category: "Unlimited+", Label: "Ksh 100 · 18 Active Hours", Amount: 100},
 	{Key: "24 Active Hours", Category: "Unlimited+", Label: "Ksh 120 · 24 Active Hours", Amount: 120},
 
 	// --- Data (30Mbps, data + time) ---

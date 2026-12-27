@@ -147,9 +147,15 @@ func GrantAccess(mac string, phone string, amount float64, description string) e
 	case "3 Active Hours":
 		speed = "5M/10M"
 		limitUptime = "10800"
+	case "6 Active Hours":
+		speed = "5M/10M"
+		limitUptime = "21600"
 	case "12 Active Hours":
 		speed = "5M/10M"
 		limitUptime = "43200"
+	case "18 Active Hours":
+		speed = "5M/10M"
+		limitUptime = "64800"
 	case "24 Active Hours":
 		speed = "5M/10M"
 		limitUptime = "86400"
@@ -169,8 +175,14 @@ func GrantAccess(mac string, phone string, amount float64, description string) e
 		if strings.Contains(description, "3 Hours") {
 			sessionTimeout = "10800"
 		}
+		if strings.Contains(description, "6 Hours") {
+			sessionTimeout = "21600"
+		}
 		if strings.Contains(description, "12 Hours") {
 			sessionTimeout = "43200"
+		}
+		if strings.Contains(description, "18 Hours") {
+			sessionTimeout = "64800"
 		}
 		if strings.Contains(description, "24 Hours") {
 			sessionTimeout = "86400"
@@ -372,10 +384,11 @@ func GetActiveUserCount() int {
 // when you add a case. The init() below panics if AllPlans and this set
 // ever disagree, so you find out at startup instead of when a customer pays.
 var knownPlanKeys = map[string]bool{
-	"10 Mins": true, "25 Mins": true, "1 Hour": true,
-	"3 Hours": true, "12 Hours": true, "24 Hours": true,
-	"10 Active Mins": true, "25 Active Mins": true, "1 Active Hour": true,
-	"3 Active Hours": true, "12 Active Hours": true, "24 Active Hours": true,
+	"10 Mins": true, "25 Mins": true, "1 Hour": true, "3 Hours": true,
+	"6 Hours": true, "12 Hours": true, "18 Hours": true, "24 Hours": true,
+	"10 Active Mins": true, "25 Active Mins": true,
+	"1 Active Hour": true, "3 Active Hours": true, "6 Active Hours": true,
+	"12 Active Hours": true, "18 Active Hours": true, "24 Active Hours": true,
 	"200MB 1 Hr": true, "500MB 3 Hrs": true, "1Gb 8 Hrs": true,
 	"2Gb 1 Day": true, "5Gb 3 Days": true,
 	"200MB 1 Day": true, "450MB 3 Days": true, "1Gb 1 Week": true,

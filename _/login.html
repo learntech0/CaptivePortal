@@ -79,23 +79,25 @@
     <!-- Pricing Grids (Hidden by default, toggled by JS) -->
     <div id="tab-unlimited" class="w-full max-w-md bg-slate-800 p-4 rounded-b-xl grid grid-cols-2 gap-3 mb-6">
         <!-- 10 Mins -->
-        <div class="bg-slate-750 rounded-lg p-3 text-center border border-slate-700">
+        <div class="bg-slate-750 rounded-lg p-3 text-center border border-emerald-500/50 relative">
+            <span
+                class="absolute top-0 right-0 bg-emerald-500 text-slate-900 text-[9px] font-bold px-1.5 py-0.5 rounded-bl">Short Burst</span>
             <h3 class="text-xl font-black font-mono">Ksh 2</h3>
             <p class="text-xs text-slate-400 mb-2">10 Mins</p>
             <button onclick="promptPay(2, '10 Mins', this)"
                 class="w-full bg-emerald-500 text-slate-900 font-bold py-1 rounded text-sm">Buy</button>
         </div>
         <!-- 25 Mins -->
-        <div class="bg-slate-750 rounded-lg p-3 text-center border border-slate-700">
+        <div class="bg-slate-750 rounded-lg p-3 text-center border border-emerald-500/50 relative">
+            <span
+                class="absolute top-0 right-0 bg-emerald-500 text-slate-900 text-[9px] font-bold px-1.5 py-0.5 rounded-bl">Quick Trial</span>
             <h3 class="text-xl font-black font-mono">Ksh 6</h3>
             <p class="text-xs text-slate-400 mb-2">25 Mins</p>
             <button onclick="promptPay(6, '25 Mins', this)"
                 class="w-full bg-emerald-500 text-slate-900 font-bold py-1 rounded text-sm">Buy</button>
         </div>
         <!-- 1 Hour -->
-        <div class="bg-slate-750 rounded-lg p-3 text-center border border-emerald-500/50 relative">
-            <span
-                class="absolute top-0 right-0 bg-emerald-500 text-slate-900 text-[9px] font-bold px-1.5 py-0.5 rounded-bl">Popular</span>
+        <div class="bg-slate-750 rounded-lg p-3 text-center border border-slate-700">
             <h3 class="text-xl font-black font-mono">Ksh 10</h3>
             <p class="text-xs text-slate-400 mb-2">1 Hour</p>
             <button onclick="promptPay(10, '1 Hour', this)"
@@ -108,6 +110,15 @@
             <button onclick="promptPay(20, '3 Hours', this)"
                 class="w-full bg-emerald-500 text-slate-900 font-bold py-1 rounded text-sm">Buy</button>
         </div>
+        <!-- 6 Hours -->
+        <div class="bg-slate-750 rounded-lg p-3 text-center border border-emerald-500/50 relative">
+            <span
+                class="absolute top-0 right-0 bg-emerald-500 text-slate-900 text-[9px] font-bold px-1.5 py-0.5 rounded-bl">Popular</span>
+            <h3 class="text-xl font-black font-mono">Ksh 30</h3>
+            <p class="text-xs text-slate-400 mb-2">6 Hours</p>
+            <button onclick="promptPay(30, '6 Hours', this)"
+                class="w-full bg-emerald-500 text-slate-900 font-bold py-1 rounded text-sm">Buy</button>
+        </div>
         <!-- 12 Hours -->
         <div class="bg-slate-750 rounded-lg p-3 text-center border border-slate-700">
             <h3 class="text-xl font-black font-mono">Ksh 40</h3>
@@ -115,8 +126,19 @@
             <button onclick="promptPay(40, '12 Hours', this)"
                 class="w-full bg-emerald-500 text-slate-900 font-bold py-1 rounded text-sm">Buy</button>
         </div>
+        <!-- 18 Hours -->
+        <div class="bg-slate-750 rounded-lg p-3 text-center border border-emerald-500/50 relative">
+            <span
+                class="absolute top-0 right-0 bg-emerald-500 text-slate-900 text-[9px] font-bold px-1.5 py-0.5 rounded-bl">Best Value</span>
+            <h3 class="text-xl font-black font-mono">Ksh 50</h3>
+            <p class="text-xs text-slate-400 mb-2">18 Hours</p>
+            <button onclick="promptPay(50, '18 Hours', this)"
+                class="w-full bg-emerald-500 text-slate-900 font-bold py-1 rounded text-sm">Buy</button>
+        </div>
         <!-- 24 Hours -->
-        <div class="bg-slate-750 rounded-lg p-3 text-center border border-slate-700">
+        <div class="bg-slate-750 rounded-lg p-3 text-center border border-emerald-500/50 relative">
+            <span
+                class="absolute top-0 right-0 bg-emerald-500 text-slate-900 text-[9px] font-bold px-1.5 py-0.5 rounded-bl">Unlimited Day</span>
             <h3 class="text-xl font-black font-mono">Ksh 60</h3>
             <p class="text-xs text-slate-400 mb-2">24 Hours</p>
             <button onclick="promptPay(60, '24 Hours', this)"
@@ -152,9 +174,21 @@
                 class="w-full bg-blue-500 text-white font-bold py-1 rounded text-sm">Buy</button>
         </div>
         <div class="bg-slate-750 rounded-lg p-3 text-center border border-slate-700">
+            <h3 class="text-xl font-black font-mono">Ksh 60</h3>
+            <p class="text-xs text-slate-400 mb-2">6 Active Hours</p>
+            <button onclick="promptPay(60, '6 Active Hours', this)"
+                class="w-full bg-blue-500 text-white font-bold py-1 rounded text-sm">Buy</button>
+        </div>
+        <div class="bg-slate-750 rounded-lg p-3 text-center border border-slate-700">
             <h3 class="text-xl font-black font-mono">Ksh 80</h3>
             <p class="text-xs text-slate-400 mb-2">12 Active Hours</p>
             <button onclick="promptPay(80, '12 Active Hours', this)"
+                class="w-full bg-blue-500 text-white font-bold py-1 rounded text-sm">Buy</button>
+        </div>
+        <div class="bg-slate-750 rounded-lg p-3 text-center border border-slate-700">
+            <h3 class="text-xl font-black font-mono">Ksh 100</h3>
+            <p class="text-xs text-slate-400 mb-2">18 Active Hours</p>
+            <button onclick="promptPay(100, '18 Active Hours', this)"
                 class="w-full bg-blue-500 text-white font-bold py-1 rounded text-sm">Buy</button>
         </div>
         <div class="bg-slate-750 rounded-lg p-3 text-center border border-slate-700">
@@ -296,7 +330,9 @@
                     <option value="6|25 Mins">Ksh 6 - 25 Mins</option>
                     <option value="10|1 Hour">Ksh 10 - 1 Hour</option>
                     <option value="20|3 Hours">Ksh 20 - 3 Hours</option>
+                    <option value="30|6 Hours">Ksh 30 - 6 Hours</option>
                     <option value="40|12 Hours">Ksh 40 - 12 Hours</option>
+                    <option value="50|18 Hours">Ksh 50 - 18 Hours</option>
                     <option value="60|24 Hours">Ksh 60 - 24 Hours</option>
                 </optgroup>
                 <optgroup label="Unlimited+ (10Mbps - Active Time)">
@@ -304,7 +340,9 @@
                     <option value="10|25 Active Mins">Ksh 10 - 25 Active Mins</option>
                     <option value="20|1 Active Hour">Ksh 20 - 1 Active Hour</option>
                     <option value="40|3 Active Hours">Ksh 40 - 3 Active Hours</option>
+                    <option value="60|6 Active Hours">Ksh 60 - 6 Active Hours</option>
                     <option value="80|12 Active Hours">Ksh 80 - 12 Active Hours</option>
+                    <option value="100|18 Active Hours">Ksh 100 - 18 Active Hours</option>
                     <option value="120|24 Active Hours">Ksh 120 - 24 Active Hours</option>
                 </optgroup>
                 <optgroup label="Data (30Mbps)">
