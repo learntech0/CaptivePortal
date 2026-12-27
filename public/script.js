@@ -182,7 +182,7 @@
                 btn.textContent = 'Waiting for PIN...';
                 setTimeout(() => {
                     pollStatus(btn, originalLabel);
-                }, 3000);
+                }, 6000);
             }
         } catch (e) {
             showStatus('Connection error.', 'error');
