@@ -19,8 +19,8 @@ type Plan struct {
 
 var AllPlans = []Plan{
 	// --- Unlimited (10Mbps, time only) ---
-	{Key: "10 Mins", Category: "Unlimited", Label: "Ksh 2 · 10 Mins", Amount: 2},
-	{Key: "25 Mins", Category: "Unlimited", Label: "Ksh 6 · 25 Mins", Amount: 6},
+	{Key: "8 Mins", Category: "Unlimited", Label: "Ksh 2 · 8 Mins", Amount: 2},
+	{Key: "30 Mins", Category: "Unlimited", Label: "Ksh 6 · 30 Mins", Amount: 6},
 	{Key: "1 Hour", Category: "Unlimited", Label: "Ksh 10 · 1 Hour", Amount: 10},
 	{Key: "3 Hours", Category: "Unlimited", Label: "Ksh 20 · 3 Hours", Amount: 20},
 	{Key: "6 Hours", Category: "Unlimited", Label: "Ksh 30 · 6 Hours", Amount: 30},

@@ -79,10 +79,17 @@
     const urlParams = new URLSearchParams(window.location.search);
     const qrVoucher = urlParams.get('voucher');
     const qrActivate = urlParams.get('activate') === 'true';
+    const qrPhone = urlParams.get('phone') || '';
 
     if (qrVoucher) {
         const voucherInput = document.getElementById('voucher-code');
         if (voucherInput) voucherInput.value = qrVoucher.toUpperCase();
+
+        // Pre-fill phone if provided in URL (e.g. from admin-targeted SMS/QR)
+        if (qrPhone) {
+            const phoneInput = document.getElementById('voucher-phone');
+            if (phoneInput) phoneInput.value = qrPhone;
+        }
 
         if (qrActivate && hasValidMac) {
             showStatus('Activating voucher...', 'success');
@@ -313,7 +320,7 @@
 
             const candidates = (devices || []).filter(d => !d.authorized && d.mac !== clientMac);
             if (!candidates.length) {
-                list.innerHTML = '<p class="text-slate-500 px-2">No unpaid devices found. Enter the MAC manually below.</p>';
+                list.innerHTML = '<p class="text-slate-500 px-2">No unpaid devices found. Enter the MAC manually above.</p>';
                 return;
             }
             candidates.forEach(d => {

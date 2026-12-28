@@ -163,11 +163,11 @@ func GrantAccess(mac string, phone string, amount float64, description string) e
 	// --- UNLIMITED PLANS (Standard Time, 10Mbps) ---
 	default:
 		speed = "5M/10M"
-		if strings.Contains(description, "10 Mins") {
-			sessionTimeout = "600"
+		if strings.Contains(description, "8 Mins") {
+			sessionTimeout = "480"
 		}
-		if strings.Contains(description, "25 Mins") {
-			sessionTimeout = "1500"
+		if strings.Contains(description, "30 Mins") {
+			sessionTimeout = "1800"
 		}
 		if strings.Contains(description, "1 Hour") {
 			sessionTimeout = "3600"
@@ -384,7 +384,7 @@ func GetActiveUserCount() int {
 // when you add a case. The init() below panics if AllPlans and this set
 // ever disagree, so you find out at startup instead of when a customer pays.
 var knownPlanKeys = map[string]bool{
-	"10 Mins": true, "25 Mins": true, "1 Hour": true, "3 Hours": true,
+	"8 Mins": true, "30 Mins": true, "1 Hour": true, "3 Hours": true,
 	"6 Hours": true, "12 Hours": true, "18 Hours": true, "24 Hours": true,
 	"10 Active Mins": true, "25 Active Mins": true,
 	"1 Active Hour": true, "3 Active Hours": true, "6 Active Hours": true,
